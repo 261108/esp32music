@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESP32 Web Flasher &amp; Serial Studio</title>
+  <title>ESP32 Web Flasher &amp; Cloud Builder</title>
 
   <!-- Load Inter & JetBrains Mono Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -41,7 +41,7 @@
         </div>
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">ESP32 Web Flasher</h1>
-          <p class="text-xs text-zinc-400 truncate">USB Flash &bull; Config Provisioning &bull; Live EN Boot Log</p>
+          <p class="text-xs text-zinc-400 truncate">No-IDE Cloud Build &bull; USB Flash &bull; Live EN Boot Log</p>
         </div>
       </div>
 
@@ -61,16 +61,16 @@
           <span class="hidden sm:inline">Music Studio</span>
         </a>
 
-        <!-- Get Ready-to-Compile .ino Sketch Button -->
+        <!-- Cloud Build (No Arduino IDE) Modal Trigger -->
         <button
           id="openSketchModalBtn"
           type="button"
           class="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-200 transition flex items-center gap-1.5"
         >
           <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
           </svg>
-          <span>Get .ino Sketch</span>
+          <span>Cloud Build (No IDE)</span>
         </button>
 
         <!-- USB Port Status Indicator -->
@@ -97,7 +97,7 @@
   <!-- ==================== MAIN WORKSPACE ==================== -->
   <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
 
-    <!-- Web Serial Compatibility / Iframe Guard Banner (Shown automatically when needed) -->
+    <!-- Web Serial Compatibility / Iframe Guard Banner -->
     <section id="serialWarningBanner" class="hidden rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="flex items-start gap-3">
         <div class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
@@ -108,13 +108,13 @@
         <div class="text-xs sm:text-sm">
           <p id="serialWarningTitle" class="font-semibold text-amber-200">USB Flashing Requires Desktop Chrome or Edge</p>
           <p id="serialWarningDesc" class="text-zinc-300 mt-0.5">
-            Note: Google Sites embeds block Web Serial USB permissions inside sandboxed iframes. For direct USB flashing, host this file on GitHub Pages or save it as an <code class="bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-100">.html</code> file and open it directly in Chrome/Edge.
+            Open <code class="bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-100">https://261108.github.io/esp32music/flasher.html</code> directly in Chrome or Edge for full USB permissions.
           </p>
         </div>
       </div>
     </section>
 
-    <!-- Two-Column Studio Layout (Config & Flash on Left, Live EN Boot Log on Right) -->
+    <!-- Two-Column Studio Layout -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
       <!-- ==================== LEFT COLUMN: CONFIG & FLASHING (5 COLS) ==================== -->
@@ -128,7 +128,7 @@
                 <span class="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold flex items-center justify-center">1</span>
                 <span>Device &amp; Wi-Fi Settings</span>
               </h2>
-              <p class="text-xs text-zinc-400 mt-0.5">Fill in your details before flashing or pushing over USB</p>
+              <p class="text-xs text-zinc-400 mt-0.5">Sent privately over USB after flashing (never stored on GitHub)</p>
             </div>
             <button
               id="clearFieldsBtn"
@@ -154,7 +154,7 @@
               />
             </div>
 
-            <!-- Wi-Fi Password with Show/Hide Toggle -->
+            <!-- Wi-Fi Password -->
             <div>
               <label for="wifiPass" class="block text-xs font-medium text-zinc-300 mb-1">Wi-Fi Password</label>
               <div class="relative">
@@ -171,7 +171,7 @@
                   class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-zinc-400 hover:text-white transition"
                   title="Show or hide password"
                 >
-                  <svg id="eyeIcon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                   </svg>
@@ -192,9 +192,6 @@
                 placeholder="https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs font-mono text-white placeholder-zinc-500 transition"
               />
-              <p class="text-[11px] text-zinc-500 mt-1">
-                Pre-filled for your <span class="text-zinc-300">261108/esp32music</span> repo (edit if your branch is different).
-              </p>
             </div>
 
             <!-- Device Hostname & Startup Volume Grid -->
@@ -251,7 +248,7 @@
           </div>
         </section>
 
-        <!-- CARD 2: DIRECT USB FIRMWARE FLASHER (esptool-js) -->
+        <!-- CARD 2: DIRECT USB FIRMWARE FLASHER (esptool-js + 1-Click Cloud Firmware) -->
         <section class="bg-zinc-900/75 border border-zinc-800/90 rounded-2xl p-5 space-y-4">
           <div class="flex items-center justify-between gap-2">
             <div>
@@ -259,14 +256,32 @@
                 <span class="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold flex items-center justify-center">2</span>
                 <span>Flash Firmware to ESP32</span>
               </h2>
-              <p class="text-xs text-zinc-400 mt-0.5">Select your compiled <code class="text-zinc-300">.bin</code> image and flash over USB</p>
+              <p class="text-xs text-zinc-400 mt-0.5">Load your cloud-built firmware or drop a <code class="text-zinc-300">.merged.bin</code></p>
             </div>
             <button
               id="howToGetBinBtn"
               type="button"
               class="text-xs text-emerald-400 hover:text-emerald-300 font-medium px-2 py-1 rounded-lg hover:bg-emerald-500/10 transition"
             >
-              Need a .bin?
+              Build .bin in Cloud
+            </button>
+          </div>
+
+          <!-- 1-Click Load Cloud-Built Firmware from GitHub -->
+          <div class="rounded-xl bg-gradient-to-r from-cyan-500/10 via-emerald-500/10 to-zinc-950 border border-cyan-500/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-cyan-200">No Arduino IDE? Load Cloud Firmware</p>
+              <p class="text-[11px] text-zinc-400 truncate mt-0.5">Fetches <code class="text-zinc-200">firmware.merged.bin</code> from <code class="text-zinc-300">261108/esp32music</code></p>
+            </div>
+            <button
+              id="loadCloudBinBtn"
+              type="button"
+              class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 text-zinc-950 text-xs font-bold transition shrink-0 flex items-center justify-center gap-1.5"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span id="loadCloudBinBtnText">Load Cloud Firmware</span>
             </button>
           </div>
 
@@ -283,22 +298,19 @@
               </svg>
             </div>
             <p id="binFileNameLabel" class="text-sm font-medium text-zinc-200 truncate max-w-full px-2">
-              Drop <span class="text-emerald-400">firmware.bin</span> here or click to browse
+              Or drop <span class="text-emerald-400">.merged.bin</span> here / click to browse
             </p>
             <p id="binFileMetaLabel" class="text-[11px] text-zinc-500 mt-1">
-              Supports merged full binary (0x0) or Arduino app binary (0x10000)
+              Auto-detects full merged binary (0x0) vs app-only binary (0x10000)
             </p>
           </label>
-
-          <!-- Auto-Detected Binary Type Notice -->
-          <div id="binDetectionBanner" class="hidden rounded-xl border p-3 text-xs leading-relaxed"></div>
 
           <!-- Optional: Load .bin from Direct URL -->
           <div class="flex gap-2">
             <input
               id="binUrlInput"
               type="url"
-              placeholder="Or paste direct firmware .bin URL (optional)"
+              placeholder="Or paste any direct firmware .bin URL (optional)"
               class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs font-mono text-zinc-200 placeholder-zinc-500"
             />
             <button
@@ -318,8 +330,8 @@
                 id="flashOffsetSelect"
                 class="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs text-white"
               >
-                <option value="0x10000">0x10000 (Arduino App .bin)</option>
-                <option value="0x0">0x0 (Merged Full .bin)</option>
+                <option value="0x0" selected>0x0 (Merged Full .bin - Best)</option>
+                <option value="0x10000">0x10000 (App-Only .ino.bin)</option>
               </select>
             </div>
             <div>
@@ -342,8 +354,8 @@
               <span>Automatically send Wi-Fi &amp; Playlist settings after flashing</span>
             </label>
             <label class="flex items-center gap-2.5 text-xs text-zinc-400 cursor-pointer select-none">
-              <input id="eraseAllCheck" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
-              <span>Erase entire flash before writing (use with Merged 0x0 image)</span>
+              <input id="eraseAllCheck" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
+              <span>Erase entire flash before writing (clears any old code cleanly)</span>
             </label>
           </div>
 
@@ -358,7 +370,7 @@
             </div>
           </div>
 
-          <!-- Flash & Erase Action Buttons -->
+          <!-- Action Buttons: Flash + Erase -->
           <div class="flex flex-col sm:flex-row gap-2.5">
             <button
               id="flashBtn"
@@ -370,16 +382,17 @@
               </svg>
               <span id="flashBtnText">Flash Firmware to ESP32</span>
             </button>
+
             <button
               id="eraseFlashBtn"
               type="button"
-              class="sm:w-auto py-3 px-4 rounded-xl bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 disabled:cursor-not-allowed border border-red-500/35 text-red-300 text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
-              title="Completely wipe all old code and settings from ESP32 flash memory"
+              class="sm:w-auto py-3 px-4 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 disabled:opacity-50 disabled:cursor-not-allowed text-red-300 text-xs font-semibold transition flex items-center justify-center gap-1.5"
+              title="Wipe entire ESP32 flash memory"
             >
               <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
-              <span id="eraseFlashBtnText">Erase Flash</span>
+              <span>Erase Flash</span>
             </button>
           </div>
 
@@ -402,7 +415,7 @@
               </h2>
               <p class="text-xs text-zinc-400 mt-0.5">Connect USB, then click your ESP32's physical <strong>EN</strong> button or <strong>Pulse EN</strong> below</p>
             </div>
-            <!-- Extracted Live IP Link (appears automatically once Wi-Fi connects) -->
+            <!-- Extracted Live IP Link -->
             <a
               id="detectedIpLink"
               href="#"
@@ -513,7 +526,7 @@
           <!-- Terminal Output Viewport -->
           <div
             id="logOutput"
-            class="h-[360px] sm:h-[430px] overflow-y-auto bg-zinc-950 p-4 font-mono text-xs leading-relaxed space-y-0.5 break-words"
+            class="h-[360px] sm:h-[440px] overflow-y-auto bg-zinc-950 p-4 font-mono text-xs leading-relaxed space-y-0.5 break-words"
           >
             <!-- Log lines appended dynamically -->
           </div>
@@ -550,13 +563,13 @@
     </div>
   </main>
 
-  <!-- ==================== MODAL: READY-TO-COMPILE .INO SKETCH & .BIN GUIDE ==================== -->
+  <!-- ==================== MODAL: CLOUD BUILD (NO ARDUINO IDE) & .INO SKETCH ==================== -->
   <div id="sketchModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="p-5 border-b border-zinc-800 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-lg font-bold text-white">Provisionable ESP32 Music Firmware (.ino)</h3>
-          <p class="text-xs text-zinc-400 mt-0.5">Pre-filled with your current Wi-Fi, Password &amp; Playlist URL + USB Settings Receiver</p>
+          <h3 class="text-lg font-bold text-white">Build ESP32 Firmware (No Arduino IDE Needed)</h3>
+          <p class="text-xs text-zinc-400 mt-0.5">GitHub compiles <code class="text-emerald-400">firmware.merged.bin</code> in the cloud once &mdash; then flash right here</p>
         </div>
         <button type="button" data-close-modal="sketchModal" class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition">
           <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -565,39 +578,105 @@
         </button>
       </div>
 
+      <!-- Mode Switch Tabs -->
+      <div class="px-5 pt-3.5 border-b border-zinc-800 flex items-center gap-2 shrink-0">
+        <button
+          id="tabCloudBuildBtn"
+          type="button"
+          class="px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 border-emerald-400 text-emerald-300 bg-zinc-950/60 transition"
+        >
+          1. Cloud Build on GitHub (Zero Software)
+        </button>
+        <button
+          id="tabLocalInoBtn"
+          type="button"
+          class="px-3.5 py-2 rounded-t-xl text-xs font-medium border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition"
+        >
+          2. Local Arduino IDE (.ino)
+        </button>
+      </div>
+
       <div class="p-5 overflow-y-auto space-y-4">
-        <!-- Why export .bin once explanation -->
-        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-4 text-xs text-zinc-300 space-y-2">
-          <p class="font-semibold text-emerald-400 uppercase tracking-wider text-[11px]">How to Create Your Reusable .bin File (One-Time)</p>
-          <ol class="list-decimal list-inside space-y-1.5 text-zinc-400">
-            <li>Download or copy the <code class="text-zinc-200">.ino</code> sketch below and open it in Arduino IDE (with <code class="text-zinc-200">arduino-audio-tools</code> &amp; <code class="text-zinc-200">arduino-libhelix</code> installed, Partition Scheme: <strong class="text-zinc-200">Huge APP 3MB</strong>).</li>
-            <li>Click <strong class="text-zinc-200">Sketch &rarr; Export Compiled Binary</strong>. Arduino IDE creates a <code class="text-zinc-200">.ino.bin</code> (or <code class="text-zinc-200">.merged.bin</code>) file in your sketch folder.</li>
-            <li>From now on, you never need Arduino IDE again! Drop that <code class="text-zinc-200">.bin</code> into this website to flash any ESP32, or simply click <strong class="text-cyan-300">Push Settings via USB</strong> anytime to update Wi-Fi &amp; Playlist URLs directly in ESP32 NVS memory.</li>
-          </ol>
+        <!-- TAB 1: CLOUD BUILD VIA GITHUB ACTIONS -->
+        <div id="cloudBuildTabPanel" class="space-y-4">
+          <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-xs text-emerald-100 leading-relaxed">
+            <strong>Privacy Safe:</strong> Your Wi-Fi name and password are <strong>NOT</strong> inside this GitHub file. GitHub builds a universal firmware once; after flashing, this webpage sends your Wi-Fi credentials privately over your USB cable.
+          </div>
+
+          <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-4 text-xs text-zinc-300 space-y-2.5">
+            <p class="font-semibold text-cyan-400 uppercase tracking-wider text-[11px]">One-Time 3-Step Cloud Build (100% in Browser)</p>
+            <ol class="list-decimal list-inside space-y-1.5 text-zinc-300">
+              <li>Click <strong class="text-white">Copy Workflow YAML</strong> below.</li>
+              <li>Click <strong class="text-white">Create File on GitHub</strong> &rarr; paste into the editor &rarr; click <strong class="text-emerald-400">Commit changes</strong>.</li>
+              <li>Wait ~3 minutes for the green checkmark in <strong class="text-white">Actions</strong>, then return here and click <strong class="text-cyan-300">Load Cloud Firmware</strong> &rarr; <strong class="text-emerald-400">Flash Firmware to ESP32</strong>!</li>
+            </ol>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-medium text-zinc-400">File path: <code class="text-zinc-200">.github/workflows/build-firmware.yml</code></span>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button
+                  id="copyWorkflowBtn"
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition"
+                >
+                  Copy Workflow YAML
+                </button>
+                <a
+                  href="https://github.com/261108/esp32music/new/main?filename=.github/workflows/build-firmware.yml"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="px-3.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-200 text-xs font-semibold transition"
+                >
+                  Create File on GitHub &rarr;
+                </a>
+                <a
+                  href="https://github.com/261108/esp32music/actions"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition"
+                >
+                  View Actions
+                </a>
+              </div>
+            </div>
+            <pre id="workflowYamlPreview" class="w-full max-h-[300px] overflow-auto p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 leading-relaxed"></pre>
+          </div>
         </div>
 
-        <!-- Generated Code Preview -->
-        <div class="space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-medium text-zinc-400">Generated <code class="text-zinc-200">esp32_music_player.ino</code></span>
-            <div class="flex items-center gap-2">
-              <button
-                id="copySketchBtn"
-                type="button"
-                class="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition"
-              >
-                Copy Code
-              </button>
-              <button
-                id="downloadSketchBtn"
-                type="button"
-                class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition"
-              >
-                Download .ino
-              </button>
-            </div>
+        <!-- TAB 2: LOCAL ARDUINO IDE (.INO) -->
+        <div id="localInoTabPanel" class="hidden space-y-4">
+          <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-4 text-xs text-zinc-300 space-y-2">
+            <p class="font-semibold text-emerald-400 uppercase tracking-wider text-[11px]">Optional: Compile Locally in Arduino IDE</p>
+            <ol class="list-decimal list-inside space-y-1.5 text-zinc-400">
+              <li>Download or copy the <code class="text-zinc-200">.ino</code> sketch below and open it in Arduino IDE (install <code class="text-zinc-200">arduino-audio-tools</code> &amp; <code class="text-zinc-200">codec-helix</code>; Partition Scheme: <strong class="text-zinc-200">Huge APP 3MB</strong>).</li>
+              <li>Click <strong class="text-zinc-200">Sketch &rarr; Export Compiled Binary</strong> and drop the generated <code class="text-zinc-200">*.ino.merged.bin</code> file onto this page.</li>
+            </ol>
           </div>
-          <pre id="sketchCodePreview" class="w-full max-h-[340px] overflow-auto p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 leading-relaxed"></pre>
+
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-medium text-zinc-400">Generated <code class="text-zinc-200">esp32_music_player.ino</code></span>
+              <div class="flex items-center gap-2">
+                <button
+                  id="copySketchBtn"
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition"
+                >
+                  Copy Code
+                </button>
+                <button
+                  id="downloadSketchBtn"
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition"
+                >
+                  Download .ino
+                </button>
+              </div>
+            </div>
+            <pre id="sketchCodePreview" class="w-full max-h-[300px] overflow-auto p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 leading-relaxed"></pre>
+          </div>
         </div>
       </div>
     </div>
@@ -611,11 +690,12 @@
     (function () {
       'use strict';
 
-      // Default Playlist URL for user's GitHub repository
+      // Default Playlist & Cloud-Built Firmware URLs for user's GitHub repository
       const DEFAULT_PLAYLIST_URL = 'https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt';
+      const DEFAULT_CLOUD_BIN_URL = 'https://raw.githubusercontent.com/261108/esp32music/main/firmware.merged.bin';
 
-      // LocalStorage Key for persisting user form inputs (excluding password for safety)
-      const STORAGE_CFG_KEY = 'esp32_webflasher_cfg_v1';
+      // LocalStorage Key for persisting user form inputs (password never persisted)
+      const STORAGE_CFG_KEY = 'esp32_webflasher_cfg_v2';
 
       // Runtime State
       let serialPort = null;          // Active Web Serial SerialPort handle
@@ -652,11 +732,12 @@
         pushConfigUsbBtn: document.getElementById('pushConfigUsbBtn'),
 
         // Firmware Flasher
+        loadCloudBinBtn: document.getElementById('loadCloudBinBtn'),
+        loadCloudBinBtnText: document.getElementById('loadCloudBinBtnText'),
         binDropZone: document.getElementById('binDropZone'),
         binFileInput: document.getElementById('binFileInput'),
         binFileNameLabel: document.getElementById('binFileNameLabel'),
         binFileMetaLabel: document.getElementById('binFileMetaLabel'),
-        binDetectionBanner: document.getElementById('binDetectionBanner'),
         binUrlInput: document.getElementById('binUrlInput'),
         loadBinUrlBtn: document.getElementById('loadBinUrlBtn'),
         flashOffsetSelect: document.getElementById('flashOffsetSelect'),
@@ -670,7 +751,6 @@
         flashBtn: document.getElementById('flashBtn'),
         flashBtnText: document.getElementById('flashBtnText'),
         eraseFlashBtn: document.getElementById('eraseFlashBtn'),
-        eraseFlashBtnText: document.getElementById('eraseFlashBtnText'),
 
         // Diagnostics & Log Panel
         detectedIpLink: document.getElementById('detectedIpLink'),
@@ -689,8 +769,14 @@
         serialCmdForm: document.getElementById('serialCmdForm'),
         serialCmdInput: document.getElementById('serialCmdInput'),
 
-        // Sketch Modal
+        // Sketch & Cloud Build Modal
         sketchModal: document.getElementById('sketchModal'),
+        tabCloudBuildBtn: document.getElementById('tabCloudBuildBtn'),
+        tabLocalInoBtn: document.getElementById('tabLocalInoBtn'),
+        cloudBuildTabPanel: document.getElementById('cloudBuildTabPanel'),
+        localInoTabPanel: document.getElementById('localInoTabPanel'),
+        workflowYamlPreview: document.getElementById('workflowYamlPreview'),
+        copyWorkflowBtn: document.getElementById('copyWorkflowBtn'),
         sketchCodePreview: document.getElementById('sketchCodePreview'),
         copySketchBtn: document.getElementById('copySketchBtn'),
         downloadSketchBtn: document.getElementById('downloadSketchBtn'),
@@ -717,8 +803,7 @@
       }
 
       function nowTimestamp() {
-        const d = new Date();
-        return d.toTimeString().slice(0, 8);
+        return new Date().toTimeString().slice(0, 8);
       }
 
       /** Convert Uint8Array into a binary string required by esptool-js writeFlash() */
@@ -771,7 +856,7 @@
         setTimeout(() => {
           toast.classList.add('opacity-0', '-translate-y-1.5');
           setTimeout(() => toast.remove(), 220);
-        }, 3800);
+        }, 4000);
       }
 
       // ==================== LOGGING & DIAGNOSTIC PARSER ====================
@@ -817,13 +902,17 @@
       function analyzeLogLineForDiagnostics(line) {
         const lower = line.toLowerCase();
 
-        // 1. Boot detection (triggered when pressing EN button)
+        // 1. Blank chip vs normal boot detection
+        if (lower.includes('invalid header: 0xffffffff')) {
+          setDiagState(els.diagBoot, 'warn', 'Blank (Ready)');
+          return;
+        }
         if (
+          line.includes('ESP32 Music Player Booting') ||
+          line.includes('READY_FOR_CONFIG') ||
           line.includes('rst:0x') ||
           line.includes('ESP-ROM:') ||
-          line.includes('ets ') ||
-          line.includes('ESP32 Music') ||
-          line.includes('READY_FOR_CONFIG')
+          line.includes('ets ')
         ) {
           setDiagState(els.diagBoot, 'ok', 'Booted OK');
         }
@@ -844,8 +933,8 @@
           els.detectedIpLink.classList.remove('hidden');
           els.detectedIpLink.classList.add('flex');
         }
-        if (lower.includes('wi-fi failed') || lower.includes('wifi connect timeout')) {
-          setDiagState(els.diagWifi, 'err', 'Check SSID/Pass');
+        if (lower.includes('wi-fi failed') || lower.includes('no wi-fi configured')) {
+          setDiagState(els.diagWifi, 'warn', 'Needs Wi-Fi');
         }
 
         // 3. Playlist loading detection
@@ -874,7 +963,6 @@
         rawLogLines.push(`[${ts}] ${cleanLine}`);
         if (rawLogLines.length > 1500) rawLogLines.shift();
 
-        // Determine syntax color based on line content or explicit type
         let colorClass = 'text-zinc-300';
         const lower = cleanLine.toLowerCase();
 
@@ -907,7 +995,6 @@
         row.appendChild(msgSpan);
         els.logOutput.appendChild(row);
 
-        // Trim DOM nodes if log gets huge
         while (els.logOutput.childElementCount > 1000) {
           els.logOutput.removeChild(els.logOutput.firstElementChild);
         }
@@ -916,7 +1003,6 @@
           els.logOutput.scrollTop = els.logOutput.scrollHeight;
         }
 
-        // Run live health checks on incoming ESP32 UART lines
         if (forcedType === null) {
           analyzeLogLineForDiagnostics(cleanLine);
         }
@@ -929,10 +1015,11 @@
           els.usbDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0';
           els.usbStatusText.textContent = `Connected (${els.monitorBaudSelect.value})`;
           els.connectUsbBtnText.textContent = 'Disconnect';
+          els.connectUsbBtn.disabled = false;
           els.connectUsbBtn.className = 'px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5';
         } else if (portMode === 'flashing') {
           els.usbDot.className = 'w-2 h-2 rounded-full bg-violet-400 animate-pulse shrink-0';
-          els.usbStatusText.textContent = 'Flashing ESP32...';
+          els.usbStatusText.textContent = 'Busy (Flashing)...';
           els.connectUsbBtnText.textContent = 'Flashing...';
           els.connectUsbBtn.disabled = true;
         } else {
@@ -944,7 +1031,6 @@
         }
       }
 
-      /** Verify Web Serial API availability & iframe permissions */
       function checkWebSerialSupport() {
         const hasSerial = 'serial' in navigator;
         const inIframe = window.self !== window.top;
@@ -958,13 +1044,12 @@
 
         if (inIframe) {
           els.serialWarningBanner.classList.remove('hidden');
-          els.serialWarningTitle.textContent = 'Running Inside an Embedded Frame (e.g. Google Sites / Preview)';
-          els.serialWarningDesc.innerHTML = 'Browser security often blocks USB Serial access inside iframes. Open this file directly via GitHub Pages (<code class="bg-zinc-800 px-1 rounded">https://261108.github.io/esp32music/flasher.html</code>) in Chrome or Edge for full USB access.';
+          els.serialWarningTitle.textContent = 'Running Inside an Embedded Frame (Preview / Google Sites)';
+          els.serialWarningDesc.innerHTML = 'Iframes block USB access. Copy this file to your GitHub repo as <code class="bg-zinc-800 px-1 rounded">flasher.html</code> and open <strong>https://261108.github.io/esp32music/flasher.html</strong> directly in Chrome/Edge.';
         }
         return true;
       }
 
-      /** Request a USB Serial port from the user if not already selected */
       async function ensureSerialPort() {
         if (!('serial' in navigator)) {
           throw new Error('Web Serial API is not available. Use Chrome or Edge on desktop.');
@@ -982,7 +1067,6 @@
         return serialPort;
       }
 
-      /** Open Serial Monitor and continuously stream logs from ESP32 */
       async function startSerialMonitor() {
         const port = await ensureSerialPort();
         const baudRate = parseInt(els.monitorBaudSelect.value, 10) || 115200;
@@ -991,12 +1075,10 @@
           await stopSerialMonitor(false);
         }
 
-        // Open port if not already readable
         if (!port.readable) {
           await port.open({ baudRate, bufferSize: 8192 });
         }
 
-        // Ensure ESP32 is not held in reset or bootloader mode
         try {
           await port.setSignals({ dataTerminalReady: false, requestToSend: false });
         } catch (_) {}
@@ -1006,9 +1088,8 @@
         partialLineBuffer = '';
         updateUsbUI();
 
-        appendLog(`Serial Monitor connected at ${baudRate} baud. Press the EN button on your ESP32 to view boot logs!`, 'system');
+        appendLog(`Serial Monitor connected at ${baudRate} baud. Press EN on your ESP32 to view boot logs!`, 'system');
 
-        // Start background UART reader loop
         readLoopPromise = (async () => {
           const decoder = new TextDecoder();
           while (port.readable && monitorKeepReading) {
@@ -1041,7 +1122,6 @@
         })();
       }
 
-      /** Cleanly stop the Serial Monitor and optionally forget the port */
       async function stopSerialMonitor(forgetPort = false) {
         monitorKeepReading = false;
         if (reader) {
@@ -1067,7 +1147,6 @@
         updateUsbUI();
       }
 
-      /** Write a line of text over USB Serial to the ESP32 */
       async function sendSerialLine(line, echoInLog = true) {
         if (portMode !== 'monitoring' || !serialPort || !serialPort.writable) {
           throw new Error('Connect your ESP32 via USB first.');
@@ -1084,7 +1163,6 @@
         }
       }
 
-      /** Trigger a hardware EN (reset) pulse on the ESP32 via USB RTS signal */
       async function pulseEnReset() {
         if (portMode !== 'monitoring' || !serialPort) {
           showToast('Connect your ESP32 via USB first.', 'error');
@@ -1101,11 +1179,10 @@
         }
       }
 
-      /** Push Wi-Fi SSID, Password, Playlist URL, mDNS & Volume directly into ESP32 NVS via Serial */
       async function pushSettingsOverUsb() {
         const ssid = els.wifiSsid.value.trim();
         const pass = els.wifiPass.value;
-        const url = els.playlistUrl.value.trim();
+        const url = els.playlistUrl.value.trim() || DEFAULT_PLAYLIST_URL;
         const mdns = (els.mdnsName.value.trim() || 'esp32music').replace(/[^a-zA-Z0-9-]/g, '');
         const vol = parseInt(els.startupVolume.value, 10) || 50;
 
@@ -1126,23 +1203,21 @@
         }
 
         try {
-          appendLog('Sending device configuration over USB Serial...', 'system');
+          appendLog('Sending device configuration privately over USB Serial...', 'system');
           await sendSerialLine('SET_SSID ' + ssid, true);
-          await delay(90);
+          await delay(100);
           await sendSerialLine('SET_PASS ' + pass, false);
           appendLog('>> SET_PASS ********', 'tx');
-          await delay(90);
-          if (url) {
-            await sendSerialLine('SET_URL ' + url, true);
-            await delay(90);
-          }
+          await delay(100);
+          await sendSerialLine('SET_URL ' + url, true);
+          await delay(100);
           await sendSerialLine('SET_MDNS ' + mdns, true);
-          await delay(90);
+          await delay(100);
           await sendSerialLine('SET_VOL ' + vol, true);
-          await delay(90);
+          await delay(100);
           resetDiagnostics();
           await sendSerialLine('SAVE_REBOOT', true);
-          showToast('Settings sent! Watch the Log Panel as your ESP32 reboots.', 'success');
+          showToast('Settings saved to ESP32! Watch the Log Panel as it connects to Wi-Fi.', 'success');
         } catch (err) {
           showToast('Failed to send settings: ' + err.message, 'error');
         }
@@ -1150,7 +1225,6 @@
 
       // ==================== DIRECT USB FIRMWARE FLASHER (esptool-js) ====================
 
-      /** Dynamically load esptool-js ESM bundle from CDN */
       async function loadEsptoolJs() {
         if (esptoolModuleCache) return esptoolModuleCache;
         const cdns = [
@@ -1171,42 +1245,43 @@
         throw new Error('Could not load esptool-js library: ' + (lastErr ? lastErr.message : 'Network error'));
       }
 
-      /** Inspect raw .bin bytes to distinguish Merged Full Image (0x0) from App-Only Image (0x10000) */
-      function detectFirmwareKind(bytes, filename) {
-        // ESP32 partition table magic bytes (0xAA 0x50) always sit at offset 0x8000 in merged images
-        const hasPartitionTableAt8000 =
-          bytes.length > 0x8002 && bytes[0x8000] === 0xaa && bytes[0x8001] === 0x50;
-        const hasBootloaderAt1000 = bytes.length > 0x1001 && bytes[0x1000] === 0xe9;
-
-        if (hasPartitionTableAt8000 || (hasBootloaderAt1000 && bytes[0] === 0xff)) {
-          return 'merged';
-        }
-        if (bytes.length > 0 && bytes[0] === 0xe9) {
-          return 'app';
-        }
-        return filename.toLowerCase().includes('merged') ? 'merged' : 'unknown';
+      /** Create esptool-js terminal bridge that prints directly to the Serial Log Panel */
+      function createEsptoolTerminal() {
+        let loaderBuf = '';
+        return {
+          clean() {},
+          writeLine(data) {
+            appendLog('[FLASH] ' + data, 'flasher');
+          },
+          write(data) {
+            loaderBuf += data;
+            if (loaderBuf.includes('\n')) {
+              const parts = loaderBuf.split('\n');
+              loaderBuf = parts.pop() || '';
+              parts.forEach((p) => {
+                if (p.trim()) appendLog('[FLASH] ' + p.trim(), 'flasher');
+              });
+            }
+          },
+        };
       }
 
-      /** Dedicated action to completely wipe old firmware & partitions from ESP32 flash */
-      async function eraseEntireFlashOnly() {
+      /** Standalone full flash erase button */
+      async function eraseEsp32Flash() {
         const baudrate = parseInt(els.flashBaudSelect.value, 10) || 460800;
-
         els.flashBtn.disabled = true;
         els.eraseFlashBtn.disabled = true;
-        els.eraseFlashBtnText.textContent = 'Erasing...';
         els.flashProgressWrap.classList.remove('hidden');
-        els.flashProgressBar.style.width = '35%';
+        els.flashProgressBar.style.width = '30%';
         els.flashPercentText.textContent = '...';
-        els.flashPhaseText.textContent = 'Connecting to ESP32 bootloader to erase flash...';
+        els.flashPhaseText.textContent = 'Connecting to erase flash...';
 
         let transport = null;
-
         try {
           const { ESPLoader, Transport } = await loadEsptoolJs();
           const port = await ensureSerialPort();
 
           if (portMode === 'monitoring') {
-            appendLog('Pausing Serial Monitor to erase ESP32 flash...', 'flasher');
             await stopSerialMonitor(false);
             await delay(150);
           }
@@ -1216,45 +1291,31 @@
           resetDiagnostics();
 
           transport = new Transport(port, true);
-          const terminal = {
-            clean() {},
-            writeLine(data) { appendLog('[ERASE] ' + data, 'flasher'); },
-            write(data) { if (data && data.trim()) appendLog('[ERASE] ' + data.trim(), 'flasher'); },
-          };
-
           const esploader = new ESPLoader({
             transport,
             baudrate,
             romBaudrate: 115200,
-            terminal,
+            terminal: createEsptoolTerminal(),
             debugLogging: false,
           });
 
           const chip = await esploader.main();
-          appendLog(`Connected to ${chip}. Wiping entire flash memory (this takes ~5-10 seconds)...`, 'flasher');
-          els.flashPhaseText.textContent = 'Erasing entire ESP32 flash...';
-          els.flashProgressBar.style.width = '70%';
+          appendLog(`Detected chip: ${chip}. Erasing entire flash (takes ~8-15 seconds)...`, 'flasher');
+          els.flashPhaseText.textContent = 'Erasing entire flash memory...';
+          els.flashProgressBar.style.width = '65%';
 
           await esploader.eraseFlash();
 
           els.flashProgressBar.style.width = '100%';
           els.flashPercentText.textContent = '100%';
-          els.flashPhaseText.textContent = 'Flash completely erased!';
-          appendLog('Entire ESP32 flash erased! Now flash your .merged.bin file at 0x0.', 'success');
+          els.flashPhaseText.textContent = 'Flash erased cleanly!';
+          appendLog('Flash erased cleanly! Now click "Load Cloud Firmware" -> "Flash Firmware to ESP32".', 'success');
 
-          await transport.setDTR(false);
-          await transport.setRTS(true);
-          await delay(120);
-          await transport.setRTS(false);
           await transport.disconnect();
           transport = null;
-
           portMode = 'disconnected';
           updateUsbUI();
-          showToast('Old code completely wiped! Now flash your .merged.bin file at 0x0.', 'success');
-
-          await delay(300);
-          await startSerialMonitor();
+          showToast('ESP32 flash wiped clean! Ready to flash new firmware.', 'success');
         } catch (err) {
           appendLog('Erase failed: ' + err.message, 'error');
           showToast('Erase failed: ' + err.message, 'error');
@@ -1266,15 +1327,16 @@
         } finally {
           els.flashBtn.disabled = false;
           els.eraseFlashBtn.disabled = false;
-          els.eraseFlashBtnText.textContent = 'Erase Flash';
-          setTimeout(() => els.flashProgressWrap.classList.add('hidden'), 2000);
+          setTimeout(() => {
+            els.flashProgressWrap.classList.add('hidden');
+          }, 2500);
         }
       }
 
       /** Flash the loaded .bin firmware straight to the connected ESP32 */
       async function flashFirmwareToEsp32() {
         if (!loadedFirmware || !loadedFirmware.bytes || loadedFirmware.bytes.length === 0) {
-          showToast('Please select or fetch a compiled .bin firmware file first.', 'error');
+          showToast('Click "Load Cloud Firmware" or drop a .merged.bin file first.', 'error');
           return;
         }
 
@@ -1282,19 +1344,6 @@
         const baudrate = parseInt(els.flashBaudSelect.value, 10) || 460800;
         const eraseAll = els.eraseAllCheck.checked;
         const autoPush = els.autoPushConfigCheck.checked && els.wifiSsid.value.trim().length > 0;
-
-        // Guard against common mistakes that leave old code running or prevent booting
-        if (loadedFirmware.kind === 'merged' && offset !== 0x0) {
-          showToast('Merged binaries MUST be flashed at offset 0x0. Switched offset to 0x0.', 'info');
-          els.flashOffsetSelect.value = '0x0';
-        }
-        if (loadedFirmware.kind === 'app' && eraseAll) {
-          showToast('Warning: Erasing all flash with an app-only .ino.bin removes the bootloader! Use the .merged.bin file instead.', 'error');
-          appendLog('Blocked: App-only .ino.bin cannot boot after full erase. Export & upload *.ino.merged.bin at 0x0 instead.', 'error');
-          return;
-        }
-
-        const finalOffset = parseInt(els.flashOffsetSelect.value, 16);
 
         els.flashBtn.disabled = true;
         els.eraseFlashBtn.disabled = true;
@@ -1310,7 +1359,6 @@
           const { ESPLoader, Transport } = await loadEsptoolJs();
           const port = await ensureSerialPort();
 
-          // Stop Serial Monitor cleanly so esptool-js gets exclusive access to the USB port
           if (portMode === 'monitoring') {
             appendLog('Pausing Serial Monitor to enter ESP32 bootloader...', 'flasher');
             await stopSerialMonitor(false);
@@ -1322,26 +1370,6 @@
           resetDiagnostics();
 
           transport = new Transport(port, true);
-
-          // Route esptool-js logs straight into our Log Panel
-          let loaderBuf = '';
-          const terminal = {
-            clean() {},
-            writeLine(data) {
-              appendLog('[FLASH] ' + data, 'flasher');
-            },
-            write(data) {
-              loaderBuf += data;
-              if (loaderBuf.includes('\n')) {
-                const parts = loaderBuf.split('\n');
-                loaderBuf = parts.pop() || '';
-                parts.forEach((p) => {
-                  if (p.trim()) appendLog('[FLASH] ' + p.trim(), 'flasher');
-                });
-              }
-            },
-          };
-
           els.flashPhaseText.textContent = 'Connecting to ESP32 bootloader...';
           appendLog(`Connecting to ESP32 at ${baudrate} baud (Hold BOOT if stuck)...`, 'flasher');
 
@@ -1349,26 +1377,26 @@
             transport,
             baudrate,
             romBaudrate: 115200,
-            terminal,
+            terminal: createEsptoolTerminal(),
             debugLogging: false,
           });
 
           const chip = await esploader.main();
           appendLog(`Detected chip: ${chip}`, 'success');
 
-          // Explicitly erase entire flash first when checked (guarantees old code & OTA slots are wiped)
-          if (eraseAll) {
-            els.flashPhaseText.textContent = 'Erasing old code from entire flash (~5-10s)...';
-            appendLog('Erasing entire ESP32 flash memory to clear old code & partition table...', 'flasher');
+          // Explicitly erase full flash before writing when checked so no old partitions remain
+          if (eraseAll && offset === 0) {
+            els.flashPhaseText.textContent = 'Erasing old flash memory (~10s)...';
+            appendLog('Erasing entire flash before writing merged firmware...', 'flasher');
             await esploader.eraseFlash();
-            appendLog('Flash erased cleanly! Starting firmware write...', 'success');
+            appendLog('Flash erased cleanly!', 'success');
           }
 
-          els.flashPhaseText.textContent = `Writing ${loadedFirmware.name} at 0x${finalOffset.toString(16)}...`;
+          els.flashPhaseText.textContent = `Writing ${loadedFirmware.name} at 0x${offset.toString(16)}...`;
           const binaryData = uint8ArrayToBinaryString(loadedFirmware.bytes);
 
           await esploader.writeFlash({
-            fileArray: [{ data: binaryData, address: finalOffset }],
+            fileArray: [{ data: binaryData, address: offset }],
             flashSize: 'keep',
             flashMode: 'keep',
             flashFreq: 'keep',
@@ -1390,7 +1418,7 @@
           // Hard reset ESP32 out of bootloader mode into normal application mode
           await transport.setDTR(false);
           await transport.setRTS(true);
-          await delay(120);
+          await delay(140);
           await transport.setRTS(false);
           await transport.disconnect();
           transport = null;
@@ -1399,23 +1427,21 @@
           updateUsbUI();
           showToast('ESP32 flashed successfully! Opening Serial Monitor...', 'success');
 
-          // Automatically reopen Serial Monitor to watch the fresh boot log
-          await delay(300);
+          await delay(350);
           await startSerialMonitor();
 
-          // Optional: Auto-push Wi-Fi & Playlist URL settings over Serial once booted
           if (autoPush) {
-            appendLog('Waiting 2 seconds for ESP32 boot before sending Wi-Fi & Playlist settings...', 'system');
-            await delay(2000);
+            appendLog('Waiting 2.5 seconds for ESP32 boot before sending Wi-Fi & Playlist settings...', 'system');
+            await delay(2500);
             await pushSettingsOverUsb();
+          } else {
+            appendLog('Tip: Fill in your Wi-Fi Name & Password on the left, then click "Push Settings via USB"!', 'system');
           }
         } catch (err) {
           appendLog('Flashing failed: ' + err.message, 'error');
           showToast('Flashing failed: ' + err.message, 'error');
           if (transport) {
-            try {
-              await transport.disconnect();
-            } catch (_) {}
+            try { await transport.disconnect(); } catch (_) {}
           }
           portMode = 'disconnected';
           updateUsbUI();
@@ -1429,33 +1455,36 @@
         }
       }
 
-      // ==================== FIRMWARE .BIN FILE & URL LOADING ====================
+      // ==================== FIRMWARE .BIN FILE, URL & CLOUD LOADING ====================
+
+      /** Auto-detect whether a .bin is a full merged ESP32 image (0x0) or app-only image (0x10000) */
+      function detectMergedImage(name, bytes) {
+        const lower = name.toLowerCase();
+        if (lower.includes('merged') || lower.includes('full')) return true;
+        // ESP32 merged images place the 2nd-stage bootloader magic byte (0xE9) at offset 0x1000
+        // and partition table magic (0xAA 0x50) at offset 0x8000, while offset 0x0 is 0xFF padding
+        if (bytes.length > 0x10004 && bytes[0] === 0xff && bytes[0x1000] === 0xe9 && bytes[0x8000] === 0xaa && bytes[0x8001] === 0x50) {
+          return true;
+        }
+        return false;
+      }
 
       function setLoadedFirmware(name, uint8Array) {
-        const kind = detectFirmwareKind(uint8Array, name);
-        loadedFirmware = { name, bytes: uint8Array, kind };
+        loadedFirmware = { name, bytes: uint8Array };
+        const isMerged = detectMergedImage(name, uint8Array);
+
         els.binFileNameLabel.innerHTML = `<span class="text-emerald-400">${escapeHtml(name)}</span>`;
-        els.binFileMetaLabel.textContent = `Ready to flash • ${formatBytes(uint8Array.length)}`;
+        els.binFileMetaLabel.textContent = isMerged
+          ? `Merged Full Image detected (0x0) • ${formatBytes(uint8Array.length)}`
+          : `App-Only Binary detected (0x10000) • ${formatBytes(uint8Array.length)}`;
 
-        // Configure offset & erase safely based on inspected binary headers
-        els.binDetectionBanner.classList.remove('hidden');
-        if (kind === 'merged') {
-          els.flashOffsetSelect.value = '0x0';
-          els.eraseAllCheck.checked = true;
-          els.binDetectionBanner.className = 'rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-200 p-3 text-xs leading-relaxed';
-          els.binDetectionBanner.innerHTML = '<strong>Merged Full Binary detected!</strong> Offset set to <code class="bg-zinc-900 px-1 rounded">0x0</code> and <strong>Erase entire flash</strong> enabled so all old code &amp; partitions are completely replaced.';
-        } else if (kind === 'app') {
-          els.flashOffsetSelect.value = '0x10000';
-          els.eraseAllCheck.checked = false;
-          els.binDetectionBanner.className = 'rounded-xl border border-amber-500/35 bg-amber-500/10 text-amber-200 p-3 text-xs leading-relaxed';
-          els.binDetectionBanner.innerHTML = '<strong>App-only (.ino.bin) detected (0x10000).</strong> If your ESP32 still boots old code after flashing this, upload the <code class="bg-zinc-900 px-1 rounded">*.ino.merged.bin</code> file from Arduino IDE\'s <code class="bg-zinc-900 px-1 rounded">build/</code> folder instead so the bootloader &amp; 3MB partition table get updated too.';
-        } else {
-          els.binDetectionBanner.className = 'rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 p-3 text-xs leading-relaxed';
-          els.binDetectionBanner.textContent = 'Custom binary loaded. Double-check the Flash Offset (0x0 for merged images, 0x10000 for app-only images).';
-        }
+        els.flashOffsetSelect.value = isMerged ? '0x0' : '0x10000';
+        els.eraseAllCheck.checked = isMerged;
 
-        appendLog(`Loaded firmware "${name}" (${formatBytes(uint8Array.length)}, detected: ${kind}).`, 'system');
-        showToast(`Loaded "${name}"`, 'success');
+        appendLog(
+          `Loaded "${name}" (${formatBytes(uint8Array.length)}) — auto-selected offset ${isMerged ? '0x0 (Merged)' : '0x10000 (App-only)'}.`,
+          'system'
+        );
       }
 
       async function handleBinFile(file) {
@@ -1467,6 +1496,7 @@
         try {
           const buf = await file.arrayBuffer();
           setLoadedFirmware(file.name, new Uint8Array(buf));
+          showToast(`Loaded "${file.name}"`, 'success');
         } catch (err) {
           showToast('Could not read file: ' + err.message, 'error');
         }
@@ -1481,11 +1511,12 @@
         els.loadBinUrlBtn.disabled = true;
         els.loadBinUrlBtn.textContent = 'Loading...';
         try {
-          const res = await fetch(url);
+          const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const buf = await res.arrayBuffer();
           const name = url.split('/').pop().split('?')[0] || 'firmware.bin';
           setLoadedFirmware(name, new Uint8Array(buf));
+          showToast(`Loaded "${name}"`, 'success');
         } catch (err) {
           showToast('Fetch failed (check URL & CORS): ' + err.message, 'error');
         } finally {
@@ -1494,17 +1525,43 @@
         }
       }
 
-      // ==================== GENERATE PROVISIONABLE .INO SKETCH ====================
+      /** 1-Click fetch of the cloud-compiled firmware.merged.bin from user's GitHub repo */
+      async function loadCloudFirmware() {
+        els.loadCloudBinBtn.disabled = true;
+        els.loadCloudBinBtnText.textContent = 'Fetching...';
+        try {
+          const cacheBustUrl = `${DEFAULT_CLOUD_BIN_URL}?t=${Date.now()}`;
+          appendLog('Fetching cloud firmware from 261108/esp32music...', 'system');
+          const res = await fetch(cacheBustUrl, { cache: 'no-store' });
+          if (res.status === 404) {
+            appendLog('firmware.merged.bin not built yet! Follow the 3-step Cloud Build modal to compile it on GitHub (zero software needed).', 'error');
+            showToast('Not built yet! Complete the 3-step Cloud Build on GitHub first.', 'info');
+            openSketchModal('cloud');
+            return;
+          }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const buf = await res.arrayBuffer();
+          setLoadedFirmware('firmware.merged.bin', new Uint8Array(buf));
+          showToast('Cloud firmware loaded! Enter your Wi-Fi & click Flash Firmware to ESP32.', 'success');
+        } catch (err) {
+          appendLog('Cloud firmware fetch failed: ' + err.message, 'error');
+          showToast('Fetch failed: ' + err.message, 'error');
+        } finally {
+          els.loadCloudBinBtn.disabled = false;
+          els.loadCloudBinBtnText.textContent = 'Load Cloud Firmware';
+        }
+      }
 
-      /** Escape C++ string literals safely */
+      // ==================== GENERATE CLOUD WORKFLOW YAML & .INO SKETCH ====================
+
       function cppStr(val) {
         return String(val || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
       }
 
       /** Build the complete ESP32 Arduino sketch with NVS + USB Serial provisioning */
-      function buildGeneratedSketch() {
-        const ssid = cppStr(els.wifiSsid.value.trim() || 'YOUR_WIFI_NAME');
-        const pass = cppStr(els.wifiPass.value || 'YOUR_WIFI_PASSWORD');
+      function buildGeneratedSketch(privacySafe = false) {
+        const ssid = privacySafe ? '' : cppStr(els.wifiSsid.value.trim() || '');
+        const pass = privacySafe ? '' : cppStr(els.wifiPass.value || '');
         const url = cppStr(els.playlistUrl.value.trim() || DEFAULT_PLAYLIST_URL);
         const mdns = cppStr((els.mdnsName.value.trim() || 'esp32music').replace(/[^a-zA-Z0-9-]/g, ''));
         const vol = parseInt(els.startupVolume.value, 10) || 50;
@@ -1521,7 +1578,7 @@
 #include "AudioTools/AudioCodecs/CodecMP3Helix.h"
 #include "AudioTools/Communication/AudioHttp.h"
 
-// Default values (can be updated anytime over USB using ESP32 Web Flasher!)
+// Default values (updated privately over USB using ESP32 Web Flasher!)
 const char *DEFAULT_SSID     = "${ssid}";
 const char *DEFAULT_PASS     = "${pass}";
 const char *DEFAULT_PLAYLIST = "${url}";
@@ -1680,11 +1737,18 @@ void handleSerialCommand(String cmd) {
 
 void setupWebServer() {
   server.on("/", []() {
-    String h = "<html><body style='font-family:sans-serif;background:#111;color:#eee;padding:20px'><h2>ESP32 Music</h2>";
+    String h = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>";
+    h += "<body style='font-family:sans-serif;background:#111;color:#eee;padding:20px;max-width:480px;margin:auto'><h2>ESP32 Music Player</h2>";
     h += "<p>Now Playing: <b>" + nowPlayingTitle + "</b></p>";
-    h += "<p><a href='/prev' style='color:#4ade80'>Prev</a> | <a href='/next' style='color:#4ade80'>Next</a> | <a href='/reload' style='color:#4ade80'>Reload Playlist</a></p></body></html>";
+    h += "<p><a href='/prev' style='color:#4ade80'>Prev</a> | <a href='/next' style='color:#4ade80'>Next</a> | <a href='/reload' style='color:#4ade80'>Reload Playlist</a></p>";
+    h += "<h3>Playlist (" + String(playlist.size()) + ")</h3>";
+    for (int i = 0; i < (int)playlist.size(); i++) {
+      h += "<p><a href='/play?i=" + String(i) + "' style='color:#38bdf8'>" + String(i + 1) + ". " + playlist[i].title + "</a></p>";
+    }
+    h += "</body></html>";
     server.send(200, "text/html", h);
   });
+  server.on("/play",   []() { if (server.hasArg("i")) playTrack(server.arg("i").toInt()); server.sendHeader("Location", "/"); server.send(303); });
   server.on("/next",   []() { playTrack(currentIndex + 1); server.sendHeader("Location", "/"); server.send(303); });
   server.on("/prev",   []() { playTrack(currentIndex - 1); server.sendHeader("Location", "/"); server.send(303); });
   server.on("/reload", []() { if (fetchPlaylist()) playTrack(0); server.sendHeader("Location", "/"); server.send(303); });
@@ -1699,24 +1763,28 @@ void setup() {
   AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
   loadConfig();
 
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
-  Serial.printf("Connecting to Wi-Fi: %s", cfgSsid.c_str());
-  unsigned long t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
-    delay(400);
-    Serial.print(".");
-  }
-  Serial.println();
+  if (cfgSsid.length() > 0 && cfgSsid != "YOUR_WIFI_NAME") {
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
+    Serial.printf("Connecting to Wi-Fi: %s", cfgSsid.c_str());
+    unsigned long t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
+      delay(400);
+      Serial.print(".");
+    }
+    Serial.println();
 
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.print("Connected! Open in browser: http://");
-    Serial.println(WiFi.localIP());
-    if (MDNS.begin(cfgMdns.c_str())) {
-      Serial.printf("Or open: http://%s.local\\n", cfgMdns.c_str());
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.print("Connected! Open in browser: http://");
+      Serial.println(WiFi.localIP());
+      if (MDNS.begin(cfgMdns.c_str())) {
+        Serial.printf("Or open: http://%s.local\\n", cfgMdns.c_str());
+      }
+    } else {
+      Serial.println("Wi-Fi failed! Send SET_SSID / SET_PASS / SAVE_REBOOT over USB.");
     }
   } else {
-    Serial.println("Wi-Fi failed! Send SET_SSID / SET_PASS / SAVE_REBOOT over USB.");
+    Serial.println("No Wi-Fi configured yet! Click 'Push Settings via USB' on the website.");
   }
 
   httpsClient.setInsecure();
@@ -1749,8 +1817,93 @@ void loop() {
 `;
       }
 
-      function openSketchModal() {
-        els.sketchCodePreview.textContent = buildGeneratedSketch();
+      /** Generate a self-contained GitHub Actions YAML that compiles firmware.merged.bin in the cloud */
+      function buildCloudWorkflowYaml() {
+        const safeSketch = buildGeneratedSketch(true)
+          .split('\n')
+          .map((line) => '          ' + line)
+          .join('\n');
+
+        return `name: Build ESP32 Music Firmware
+
+on:
+  push:
+    paths:
+      - '.github/workflows/build-firmware.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install arduino-cli
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
+          echo "\$PWD/bin" >> \$GITHUB_PATH
+
+      - name: Install ESP32 Core & Audio Libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          mkdir -p libs
+          git clone --depth 1 https://github.com/pschatzmann/arduino-audio-tools.git libs/arduino-audio-tools
+          git clone --depth 1 https://github.com/pschatzmann/codec-helix.git libs/codec-helix
+
+      - name: Write ESP32 Music Player Sketch
+        run: |
+          mkdir -p esp32_music_player
+          cat << 'ESP32_EOF' > esp32_music_player/esp32_music_player.ino
+${safeSketch}
+          ESP32_EOF
+
+      - name: Compile Merged ESP32 Firmware (.merged.bin)
+        run: |
+          arduino-cli compile \\
+            --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \\
+            --libraries ./libs \\
+            --export-binaries \\
+            esp32_music_player
+          MERGED=\$(find esp32_music_player/build -name "*.merged.bin" | head -n 1)
+          if [ -z "\$MERGED" ]; then echo "Merged binary not found!"; exit 1; fi
+          cp "\$MERGED" firmware.merged.bin
+          ls -lh firmware.merged.bin
+
+      - name: Publish firmware.merged.bin to Repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main || true
+          git add firmware.merged.bin
+          git diff --staged --quiet || git commit -m "Build ESP32 firmware.merged.bin"
+          git push
+`;
+      }
+
+      function switchModalTab(tab) {
+        const isCloud = tab === 'cloud';
+        els.cloudBuildTabPanel.classList.toggle('hidden', !isCloud);
+        els.localInoTabPanel.classList.toggle('hidden', isCloud);
+
+        els.tabCloudBuildBtn.className = isCloud
+          ? 'px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 border-emerald-400 text-emerald-300 bg-zinc-950/60 transition'
+          : 'px-3.5 py-2 rounded-t-xl text-xs font-medium border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition';
+        els.tabLocalInoBtn.className = !isCloud
+          ? 'px-3.5 py-2 rounded-t-xl text-xs font-semibold border-b-2 border-emerald-400 text-emerald-300 bg-zinc-950/60 transition'
+          : 'px-3.5 py-2 rounded-t-xl text-xs font-medium border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 transition';
+      }
+
+      function openSketchModal(initialTab = 'cloud') {
+        els.workflowYamlPreview.textContent = buildCloudWorkflowYaml();
+        els.sketchCodePreview.textContent = buildGeneratedSketch(false);
+        switchModalTab(initialTab);
         els.sketchModal.classList.remove('hidden');
       }
 
@@ -1771,21 +1924,25 @@ void loop() {
       function loadFormDraft() {
         try {
           const raw = localStorage.getItem(STORAGE_CFG_KEY);
-          if (!raw) return;
+          if (!raw) {
+            els.playlistUrl.value = DEFAULT_PLAYLIST_URL;
+            return;
+          }
           const draft = JSON.parse(raw);
           if (draft.ssid) els.wifiSsid.value = draft.ssid;
-          if (draft.playlistUrl) els.playlistUrl.value = draft.playlistUrl;
+          els.playlistUrl.value = draft.playlistUrl || DEFAULT_PLAYLIST_URL;
           if (draft.mdns) els.mdnsName.value = draft.mdns;
           if (draft.vol) {
             els.startupVolume.value = draft.vol;
             els.startupVolumeLabel.textContent = draft.vol + '%';
           }
-        } catch (_) {}
+        } catch (_) {
+          els.playlistUrl.value = DEFAULT_PLAYLIST_URL;
+        }
       }
 
       // ==================== EVENT LISTENERS ====================
 
-      // Connect / Disconnect USB button
       els.connectUsbBtn.addEventListener('click', async () => {
         if (portMode === 'monitoring') {
           await stopSerialMonitor(true);
@@ -1797,27 +1954,23 @@ void loop() {
           await startSerialMonitor();
           showToast('ESP32 connected! Click EN on your board to view boot logs.', 'success');
         } catch (err) {
-          if (err && err.name === 'NotFoundError') return; // User closed browser port picker
+          if (err && err.name === 'NotFoundError') return;
           appendLog('USB Connect error: ' + err.message, 'error');
           showToast(err.message, 'error');
         }
       });
 
-      // Switch Serial Monitor Baud Rate live
       els.monitorBaudSelect.addEventListener('change', async () => {
         if (portMode === 'monitoring') {
           await startSerialMonitor();
         }
       });
 
-      // Hardware EN Reset & USB Config Push
       els.pulseEnBtn.addEventListener('click', pulseEnReset);
       els.pushConfigUsbBtn.addEventListener('click', pushSettingsOverUsb);
-      // Flash & Erase Buttons
       els.flashBtn.addEventListener('click', flashFirmwareToEsp32);
-      els.eraseFlashBtn.addEventListener('click', eraseEntireFlashOnly);
+      els.eraseFlashBtn.addEventListener('click', eraseEsp32Flash);
 
-      // Settings Inputs
       [els.wifiSsid, els.playlistUrl, els.mdnsName].forEach((input) => {
         input.addEventListener('input', saveFormDraft);
       });
@@ -1839,7 +1992,8 @@ void loop() {
         showToast('Fields reset.', 'info');
       });
 
-      // Firmware .bin Drag & Drop
+      // Firmware .bin Drag & Drop and 1-Click Cloud Fetch
+      els.loadCloudBinBtn.addEventListener('click', loadCloudFirmware);
       els.binFileInput.addEventListener('change', (e) => {
         if (e.target.files && e.target.files[0]) handleBinFile(e.target.files[0]);
         els.binFileInput.value = '';
@@ -1906,9 +2060,14 @@ void loop() {
         }
       });
 
-      // Sketch Modal
-      els.openSketchModalBtn.addEventListener('click', openSketchModal);
-      els.howToGetBinBtn.addEventListener('click', openSketchModal);
+      // Sketch & Cloud Build Modal
+      els.openSketchModalBtn.addEventListener('click', () => openSketchModal('cloud'));
+      els.howToGetBinBtn.addEventListener('click', () => openSketchModal('cloud'));
+      els.tabCloudBuildBtn.addEventListener('click', () => switchModalTab('cloud'));
+      els.tabLocalInoBtn.addEventListener('click', () => switchModalTab('local'));
+      els.copyWorkflowBtn.addEventListener('click', () => {
+        copyToClipboard(els.workflowYamlPreview.textContent, 'Copied GitHub Actions workflow YAML!');
+      });
       document.querySelectorAll('[data-close-modal]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const m = document.getElementById(btn.dataset.closeModal);
@@ -1944,9 +2103,9 @@ void loop() {
         loadFormDraft();
         updateUsbUI();
         resetDiagnostics();
-        appendLog('Welcome to ESP32 Web Flasher & Serial Studio.', 'system');
-        appendLog('1. Plug your ESP32 into your PC via a data USB cable and click "Connect USB".', 'system');
-        appendLog('2. Press your ESP32\'s EN button (or click "Pulse EN") to inspect live boot logs.', 'system');
+        appendLog('Welcome to ESP32 Web Flasher (No Arduino IDE Required).', 'system');
+        appendLog('1. Click "Cloud Build (No IDE)" once to compile firmware.merged.bin on GitHub.', 'system');
+        appendLog('2. Click "Load Cloud Firmware", enter your Wi-Fi, and click "Flash Firmware to ESP32".', 'system');
       }
 
       init();
