@@ -1036,6 +1036,141 @@
                 reader.releaseLock();
               } catch (_) {}
               reader = null;
+            }
+          }
+        })();
+      }
+
+      /** Cleanly stop the Serial Monitor and optionally forget the port */
+      async function stopSerialMonitor(forgetPort = false) {
+        monitorKeepReading = false;
+        if (reader) {
+          try {
+            await reader.cancel();
+          } catch (_) {}
+        }
+        if (readLoopPromise) {
+          try {
+            await readLoopPromise;
+          } catch (_) {}
+          readLoopPromise = null;
+        }
+        if (serialPort && (serialPort.readable || serialPort.writable)) {
+          try {
+            await serialPort.close();
+          } catch (_) {}
+        }
+        if (forgetPort) {
+          serialPort = null;
+        }
+        portMode = 'disconnected';
+        updateUsbUI();
+      }
+
+      /** Write a line of text over USB Serial to the ESP32 */
+      async function sendSerialLine(line, echoInLog = true) {
+        if (portMode !== 'monitoring' || !serialPort || !serialPort.writable) {
+          throw new Error('Connect your ESP32 via USB first.');
+        }
+        const writer = serialPort.writable.getWriter();
+        try {
+          const data = new TextEncoder().encode(line + '\n');
+          await writer.write(data);
+          if (echoInLog) {
+            appendLog('>> ' + line, 'tx');
+          }
+        } finally {
+          writer.releaseLock();
+        }
+      }
+
+      /** Trigger a hardware EN (reset) pulse on the ESP32 via USB RTS signal */
+      async function pulseEnReset() {
+        if (portMode !== 'monitoring' || !serialPort) {
+          showToast('Connect your ESP32 via USB first.', 'error');
+          return;
+        }
+        resetDiagnostics();
+        appendLog('Pulsing EN (Hardware Reset)...', 'system');
+        try {
+          await serialPort.setSignals({ dataTerminalReady: false, requestToSend: true });
+          await delay(140);
+          await serialPort.setSignals({ dataTerminalReady: false, requestToSend: false });
+        } catch (err) {
+          showToast('Reset signal failed: ' + err.message + '. Press the physical EN button on your board.', 'error');
+        }
+      }
+
+      /** Push Wi-Fi SSID, Password, Playlist URL, mDNS & Volume directly into ESP32 NVS via Serial */
+      async function pushSettingsOverUsb() {
+        const ssid = els.wifiSsid.value.trim();
+        const pass = els.wifiPass.value;
+        const url = els.playlistUrl.value.trim();
+        const mdns = (els.mdnsName.value.trim() || 'esp32music').replace(/[^a-zA-Z0-9-]/g, '');
+        const vol = parseInt(els.startupVolume.value, 10) || 50;
+
+        if (!ssid) {
+          showToast('Please enter your 2.4 GHz Wi-Fi Name (SSID) first.', 'error');
+          els.wifiSsid.focus();
+          return;
+        }
+
+        if (portMode !== 'monitoring') {
+          try {
+            await startSerialMonitor();
+            await delay(300);
+          } catch (err) {
+            showToast('USB connection failed: ' + err.message, 'error');
+            return;
+          }
+        }
+
+        try {
+          appendLog('Sending device configuration over USB Serial...', 'system');
+          await sendSerialLine('SET_SSID ' + ssid, true);
+          await delay(90);
+          await sendSerialLine('SET_PASS ' + pass, false);
+          appendLog('>> SET_PASS ********', 'tx');
+          await delay(90);
+          if (url) {
+            await sendSerialLine('SET_URL ' + url, true);
+            await delay(90);
+          }
+          await sendSerialLine('SET_MDNS ' + mdns, true);
+          await delay(90);
+          await sendSerialLine('SET_VOL ' + vol, true);
+          await delay(90);
+          resetDiagnostics();
+          await sendSerialLine('SAVE_REBOOT', true);
+          showToast('Settings sent! Watch the Log Panel as your ESP32 reboots.', 'success');
+        } catch (err) {
+          showToast('Failed to send settings: ' + err.message, 'error');
+        }
+      }
+
+      // ==================== DIRECT USB FIRMWARE FLASHER (esptool-js) ====================
+
+      /** Dynamically load esptool-js ESM bundle from CDN */
+      async function loadEsptoolJs() {
+        if (esptoolModuleCache) return esptoolModuleCache;
+        const cdns = [
+          'https://unpkg.com/esptool-js@0.5.4/bundle.js',
+          'https://unpkg.com/esptool-js/bundle.js',
+        ];
+        let lastErr = null;
+        for (const url of cdns) {
+          try {
+            esptoolModuleCache = await import(url);
+            if (esptoolModuleCache && esptoolModuleCache.ESPLoader && esptoolModuleCache.Transport) {
+              return esptoolModuleCache;
+            }
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw new Error('Could not load esptool-js library: ' + (lastErr ? lastErr.message : 'Network error'));
+      }
+
       /** Inspect raw .bin bytes to distinguish Merged Full Image (0x0) from App-Only Image (0x10000) */
       function detectFirmwareKind(bytes, filename) {
         // ESP32 partition table magic bytes (0xAA 0x50) always sit at offset 0x8000 in merged images
