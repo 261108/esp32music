@@ -16,25 +16,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install arduino-cli
+      - name: Install Arduino CLI & ESP32 Core
         run: |
           curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
           echo "$PWD/bin" >> $GITHUB_PATH
+          ./bin/arduino-cli config init
+          ./bin/arduino-cli config set board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          ./bin/arduino-cli config set library.enable_unsafe_install true
+          ./bin/arduino-cli core update-index
+          ./bin/arduino-cli core install esp32:esp32
 
-      - name: Install ESP32 Core & Audio Libraries
+      - name: Install Audio Libraries
         run: |
-          arduino-cli config init
-          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli core update-index
-          arduino-cli core install esp32:esp32
-          mkdir -p libs
-          git clone --depth 1 https://github.com/pschatzmann/arduino-audio-tools.git libs/arduino-audio-tools
-          git clone --depth 1 https://github.com/pschatzmann/codec-helix.git libs/codec-helix
+          arduino-cli lib install --git-url https://github.com/pschatzmann/arduino-audio-tools.git
+          arduino-cli lib install --git-url https://github.com/pschatzmann/arduino-libhelix.git
 
       - name: Write ESP32 Music Player Sketch
         run: |
           mkdir -p esp32_music_player
-          cat << 'ESP32_EOF' > esp32_music_player/esp32_music_player.ino
+          cat << 'EOF' > esp32_music_player/esp32_music_player.ino
           #include <WiFi.h>
           #include <WiFiClientSecure.h>
           #include <HTTPClient.h>
@@ -64,6 +64,7 @@ jobs:
           String nowPlayingTitle = "Stopped";
           bool isPlaying = false;
           bool dacRunning = false;
+          bool webServerStarted = false;
           unsigned long lastDataMs = 0;
           String serialRxLine = "";
           
@@ -191,15 +192,16 @@ jobs:
             else if (cmd.startsWith("SET_MDNS ")) { cfgMdns = cmd.substring(9); Serial.println("OK MDNS"); }
             else if (cmd.startsWith("SET_VOL "))  { currentVolume = constrain(cmd.substring(8).toInt(), 0, 100) / 100.0f; volume.setVolume(currentVolume); Serial.println("OK VOL"); }
             else if (cmd == "SAVE_REBOOT")        { saveConfig(); delay(250); ESP.restart(); }
-            else if (cmd == "NEXT")               { playTrack(currentIndex + 1); }
-            else if (cmd == "PREV")               { playTrack(currentIndex - 1); }
-            else if (cmd == "TOGGLE")             { if (isPlaying) stopPlayback(); else playTrack(max(0, currentIndex)); }
-            else if (cmd == "RELOAD")             { if (fetchPlaylist()) playTrack(0); }
+            else if (cmd == "NEXT")               { if (WiFi.status() == WL_CONNECTED) playTrack(currentIndex + 1); else Serial.println("Wi-Fi not connected yet."); }
+            else if (cmd == "PREV")               { if (WiFi.status() == WL_CONNECTED) playTrack(currentIndex - 1); else Serial.println("Wi-Fi not connected yet."); }
+            else if (cmd == "TOGGLE")             { if (isPlaying) stopPlayback(); else if (WiFi.status() == WL_CONNECTED) playTrack(max(0, currentIndex)); }
+            else if (cmd == "RELOAD")             { if (WiFi.status() == WL_CONNECTED) { if (fetchPlaylist()) playTrack(0); } else Serial.println("Wi-Fi not connected yet."); }
             else if (cmd == "VOL+")               { currentVolume = min(1.0f, currentVolume + 0.1f); volume.setVolume(currentVolume); Serial.printf("Volume: %d%%\n", (int)(currentVolume*100)); }
             else if (cmd == "VOL-")               { currentVolume = max(0.0f, currentVolume - 0.1f); volume.setVolume(currentVolume); Serial.printf("Volume: %d%%\n", (int)(currentVolume*100)); }
             else if (cmd == "STATUS")             {
+              String ipStr = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString() : String("Not Connected");
               Serial.printf("SSID: %s | IP: %s | Tracks: %d | Playing: %s | Vol: %d%%\n",
-                cfgSsid.c_str(), WiFi.localIP().toString().c_str(), (int)playlist.size(),
+                cfgSsid.c_str(), ipStr.c_str(), (int)playlist.size(),
                 nowPlayingTitle.c_str(), (int)(currentVolume * 100));
             }
           }
@@ -238,8 +240,14 @@ jobs:
               Serial.printf("Connecting to Wi-Fi: %s", cfgSsid.c_str());
               unsigned long t0 = millis();
               while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
-                delay(400);
+                delay(200);
                 Serial.print(".");
+                // Keep listening on USB Serial so Wi-Fi credentials can be updated anytime
+                while (Serial.available()) {
+                  char c = (char)Serial.read();
+                  if (c == '\n') { handleSerialCommand(serialRxLine); serialRxLine = ""; }
+                  else if (c != '\r') serialRxLine += c;
+                }
               }
               Serial.println();
           
@@ -249,29 +257,32 @@ jobs:
                 if (MDNS.begin(cfgMdns.c_str())) {
                   Serial.printf("Or open: http://%s.local\n", cfgMdns.c_str());
                 }
+          
+                // Only start HTTPS, DAC, and WebServer once Wi-Fi network stack is active
+                httpsClient.setInsecure();
+                outCfg = out.defaultConfig(TX_MODE);
+                auto vcfg = volume.defaultConfig();
+                vcfg.copyFrom(outCfg);
+                vcfg.volume = currentVolume;
+                volume.begin(vcfg);
+          
+                setupWebServer();
+                webServerStarted = true;
+          
+                if (fetchPlaylist()) playTrack(0);
+                else playUrl("Fallback Jazz Radio", "http://stream.srg-ssr.ch/m/rsj/mp3_128");
               } else {
-                Serial.println("Wi-Fi failed! Send SET_SSID / SET_PASS / SAVE_REBOOT over USB.");
+                Serial.println("Wi-Fi failed! Enter your 2.4 GHz Wi-Fi and click 'Push Settings via USB'.");
               }
             } else {
               Serial.println("No Wi-Fi configured yet! Click 'Push Settings via USB' on the website.");
             }
-          
-            httpsClient.setInsecure();
-            outCfg = out.defaultConfig(TX_MODE);
-            auto vcfg = volume.defaultConfig();
-            vcfg.copyFrom(outCfg);
-            vcfg.volume = currentVolume;
-            volume.begin(vcfg);
-            setupWebServer();
-          
-            if (WiFi.status() == WL_CONNECTED) {
-              if (fetchPlaylist()) playTrack(0);
-              else playUrl("Fallback Jazz Radio", "http://stream.srg-ssr.ch/m/rsj/mp3_128");
-            }
           }
           
           void loop() {
-            server.handleClient();
+            if (webServerStarted) {
+              server.handleClient();
+            }
             while (Serial.available()) {
               char c = (char)Serial.read();
               if (c == '\n') { handleSerialCommand(serialRxLine); serialRxLine = ""; }
@@ -284,25 +295,17 @@ jobs:
             }
           }
           
-          ESP32_EOF
+          EOF
 
-      - name: Compile Merged ESP32 Firmware (.merged.bin)
+      - name: Compile Merged ESP32 Firmware
         run: |
-          arduino-cli compile \
-            --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
-            --libraries ./libs \
-            --export-binaries \
-            esp32_music_player
-          MERGED=$(find esp32_music_player/build -name "*.merged.bin" | head -n 1)
-          if [ -z "$MERGED" ]; then echo "Merged binary not found!"; exit 1; fi
-          cp "$MERGED" firmware.merged.bin
-          ls -lh firmware.merged.bin
+          arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app --output-dir build esp32_music_player
+          cp build/*.merged.bin firmware.merged.bin
 
-      - name: Publish firmware.merged.bin to Repository
+      - name: Commit firmware.merged.bin to repo
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main || true
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add firmware.merged.bin
-          git diff --staged --quiet || git commit -m "Build ESP32 firmware.merged.bin"
+          git diff --staged --quiet || git commit -m "Build updated ESP32 firmware.merged.bin"
           git push
