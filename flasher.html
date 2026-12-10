@@ -590,6 +590,12 @@
             await delay(150);
           }
 
+          // Reopen cleanly at 115200 first so any leftover UART stream is flushed
+          if (port.readable || port.writable) {
+            try { await port.close(); } catch (_) {}
+            await delay(100);
+          }
+
           portMode = 'flashing';
           updateUI();
           els.detectedIpLink.classList.add('hidden');
@@ -610,19 +616,47 @@
             },
           };
 
-          els.progressPhase.textContent = 'Connecting to ESP32 bootloader (hold BOOT if stuck)...';
+          els.progressPhase.textContent = 'Entering ESP32 bootloader (hold BOOT if stuck)...';
           els.progressBar.style.width = '15%';
           els.progressPercent.textContent = '15%';
 
-          const esploader = new ESPLoader({
-            transport,
-            baudrate: 460800,
-            romBaudrate: 115200,
-            terminal,
-            debugLogging: false,
-          });
+          // Pulse DTR/RTS to nudge CP2102/CH340 boards into ROM download mode cleanly
+          try {
+            await transport.setDTR(false);
+            await transport.setRTS(true);
+            await delay(100);
+            await transport.setDTR(true);
+            await transport.setRTS(false);
+            await delay(100);
+            await transport.setDTR(false);
+          } catch (_) {}
 
-          const chip = await esploader.main();
+          let chip = null;
+          let esploader = null;
+
+          // Try fast 460800 baud first, then retry safely at 115200 if packet framing noise occurs
+          for (const targetBaud of [460800, 115200]) {
+            try {
+              esploader = new ESPLoader({
+                transport,
+                baudrate: targetBaud,
+                romBaudrate: 115200,
+                terminal,
+                debugLogging: false,
+              });
+              chip = await esploader.main();
+              break;
+            } catch (err) {
+              const isPacketNoise = /invalid head of packet|serial noise|corrupt/i.test(err.message || '');
+              if (targetBaud === 460800 && isPacketNoise) {
+                appendLog('Packet noise at 460800 baud — retrying safely at 115200 baud...', 'flasher');
+                await delay(250);
+                continue;
+              }
+              throw err;
+            }
+          }
+
           appendLog(`Connected to ${chip}`, 'success');
 
           // 3. Erase entire flash so no old code or partitions remain
