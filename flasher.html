@@ -290,6 +290,9 @@
             </p>
           </label>
 
+          <!-- Auto-Detected Binary Type Notice -->
+          <div id="binDetectionBanner" class="hidden rounded-xl border p-3 text-xs leading-relaxed"></div>
+
           <!-- Optional: Load .bin from Direct URL -->
           <div class="flex gap-2">
             <input
@@ -355,17 +358,30 @@
             </div>
           </div>
 
-          <!-- Flash Action Button -->
-          <button
-            id="flashBtn"
-            type="button"
-            class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 text-sm font-bold transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
-          >
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-            <span id="flashBtnText">Flash Firmware to ESP32</span>
-          </button>
+          <!-- Flash & Erase Action Buttons -->
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <button
+              id="flashBtn"
+              type="button"
+              class="flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 text-sm font-bold transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <span id="flashBtnText">Flash Firmware to ESP32</span>
+            </button>
+            <button
+              id="eraseFlashBtn"
+              type="button"
+              class="sm:w-auto py-3 px-4 rounded-xl bg-red-500/15 hover:bg-red-500/25 disabled:opacity-50 disabled:cursor-not-allowed border border-red-500/35 text-red-300 text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
+              title="Completely wipe all old code and settings from ESP32 flash memory"
+            >
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              <span id="eraseFlashBtnText">Erase Flash</span>
+            </button>
+          </div>
 
           <p class="text-[11px] text-zinc-500 text-center">
             Tip: If connecting hangs at <code class="text-zinc-400">Connecting...</code>, hold the <strong class="text-zinc-300">BOOT</strong> button on your ESP32 for 2 seconds.
@@ -640,6 +656,7 @@
         binFileInput: document.getElementById('binFileInput'),
         binFileNameLabel: document.getElementById('binFileNameLabel'),
         binFileMetaLabel: document.getElementById('binFileMetaLabel'),
+        binDetectionBanner: document.getElementById('binDetectionBanner'),
         binUrlInput: document.getElementById('binUrlInput'),
         loadBinUrlBtn: document.getElementById('loadBinUrlBtn'),
         flashOffsetSelect: document.getElementById('flashOffsetSelect'),
@@ -652,6 +669,8 @@
         flashProgressBar: document.getElementById('flashProgressBar'),
         flashBtn: document.getElementById('flashBtn'),
         flashBtnText: document.getElementById('flashBtnText'),
+        eraseFlashBtn: document.getElementById('eraseFlashBtn'),
+        eraseFlashBtnText: document.getElementById('eraseFlashBtnText'),
 
         // Diagnostics & Log Panel
         detectedIpLink: document.getElementById('detectedIpLink'),
@@ -1017,139 +1036,104 @@
                 reader.releaseLock();
               } catch (_) {}
               reader = null;
-            }
-          }
-        })();
+      /** Inspect raw .bin bytes to distinguish Merged Full Image (0x0) from App-Only Image (0x10000) */
+      function detectFirmwareKind(bytes, filename) {
+        // ESP32 partition table magic bytes (0xAA 0x50) always sit at offset 0x8000 in merged images
+        const hasPartitionTableAt8000 =
+          bytes.length > 0x8002 && bytes[0x8000] === 0xaa && bytes[0x8001] === 0x50;
+        const hasBootloaderAt1000 = bytes.length > 0x1001 && bytes[0x1000] === 0xe9;
+
+        if (hasPartitionTableAt8000 || (hasBootloaderAt1000 && bytes[0] === 0xff)) {
+          return 'merged';
+        }
+        if (bytes.length > 0 && bytes[0] === 0xe9) {
+          return 'app';
+        }
+        return filename.toLowerCase().includes('merged') ? 'merged' : 'unknown';
       }
 
-      /** Cleanly stop the Serial Monitor and optionally forget the port */
-      async function stopSerialMonitor(forgetPort = false) {
-        monitorKeepReading = false;
-        if (reader) {
-          try {
-            await reader.cancel();
-          } catch (_) {}
-        }
-        if (readLoopPromise) {
-          try {
-            await readLoopPromise;
-          } catch (_) {}
-          readLoopPromise = null;
-        }
-        if (serialPort && (serialPort.readable || serialPort.writable)) {
-          try {
-            await serialPort.close();
-          } catch (_) {}
-        }
-        if (forgetPort) {
-          serialPort = null;
-        }
-        portMode = 'disconnected';
-        updateUsbUI();
-      }
+      /** Dedicated action to completely wipe old firmware & partitions from ESP32 flash */
+      async function eraseEntireFlashOnly() {
+        const baudrate = parseInt(els.flashBaudSelect.value, 10) || 460800;
 
-      /** Write a line of text over USB Serial to the ESP32 */
-      async function sendSerialLine(line, echoInLog = true) {
-        if (portMode !== 'monitoring' || !serialPort || !serialPort.writable) {
-          throw new Error('Connect your ESP32 via USB first.');
-        }
-        const writer = serialPort.writable.getWriter();
-        try {
-          const data = new TextEncoder().encode(line + '\n');
-          await writer.write(data);
-          if (echoInLog) {
-            appendLog('>> ' + line, 'tx');
-          }
-        } finally {
-          writer.releaseLock();
-        }
-      }
+        els.flashBtn.disabled = true;
+        els.eraseFlashBtn.disabled = true;
+        els.eraseFlashBtnText.textContent = 'Erasing...';
+        els.flashProgressWrap.classList.remove('hidden');
+        els.flashProgressBar.style.width = '35%';
+        els.flashPercentText.textContent = '...';
+        els.flashPhaseText.textContent = 'Connecting to ESP32 bootloader to erase flash...';
 
-      /** Trigger a hardware EN (reset) pulse on the ESP32 via USB RTS signal */
-      async function pulseEnReset() {
-        if (portMode !== 'monitoring' || !serialPort) {
-          showToast('Connect your ESP32 via USB first.', 'error');
-          return;
-        }
-        resetDiagnostics();
-        appendLog('Pulsing EN (Hardware Reset)...', 'system');
-        try {
-          await serialPort.setSignals({ dataTerminalReady: false, requestToSend: true });
-          await delay(140);
-          await serialPort.setSignals({ dataTerminalReady: false, requestToSend: false });
-        } catch (err) {
-          showToast('Reset signal failed: ' + err.message + '. Press the physical EN button on your board.', 'error');
-        }
-      }
-
-      /** Push Wi-Fi SSID, Password, Playlist URL, mDNS & Volume directly into ESP32 NVS via Serial */
-      async function pushSettingsOverUsb() {
-        const ssid = els.wifiSsid.value.trim();
-        const pass = els.wifiPass.value;
-        const url = els.playlistUrl.value.trim();
-        const mdns = (els.mdnsName.value.trim() || 'esp32music').replace(/[^a-zA-Z0-9-]/g, '');
-        const vol = parseInt(els.startupVolume.value, 10) || 50;
-
-        if (!ssid) {
-          showToast('Please enter your 2.4 GHz Wi-Fi Name (SSID) first.', 'error');
-          els.wifiSsid.focus();
-          return;
-        }
-
-        if (portMode !== 'monitoring') {
-          try {
-            await startSerialMonitor();
-            await delay(300);
-          } catch (err) {
-            showToast('USB connection failed: ' + err.message, 'error');
-            return;
-          }
-        }
+        let transport = null;
 
         try {
-          appendLog('Sending device configuration over USB Serial...', 'system');
-          await sendSerialLine('SET_SSID ' + ssid, true);
-          await delay(90);
-          await sendSerialLine('SET_PASS ' + pass, false);
-          appendLog('>> SET_PASS ********', 'tx');
-          await delay(90);
-          if (url) {
-            await sendSerialLine('SET_URL ' + url, true);
-            await delay(90);
+          const { ESPLoader, Transport } = await loadEsptoolJs();
+          const port = await ensureSerialPort();
+
+          if (portMode === 'monitoring') {
+            appendLog('Pausing Serial Monitor to erase ESP32 flash...', 'flasher');
+            await stopSerialMonitor(false);
+            await delay(150);
           }
-          await sendSerialLine('SET_MDNS ' + mdns, true);
-          await delay(90);
-          await sendSerialLine('SET_VOL ' + vol, true);
-          await delay(90);
+
+          portMode = 'flashing';
+          updateUsbUI();
           resetDiagnostics();
-          await sendSerialLine('SAVE_REBOOT', true);
-          showToast('Settings sent! Watch the Log Panel as your ESP32 reboots.', 'success');
+
+          transport = new Transport(port, true);
+          const terminal = {
+            clean() {},
+            writeLine(data) { appendLog('[ERASE] ' + data, 'flasher'); },
+            write(data) { if (data && data.trim()) appendLog('[ERASE] ' + data.trim(), 'flasher'); },
+          };
+
+          const esploader = new ESPLoader({
+            transport,
+            baudrate,
+            romBaudrate: 115200,
+            terminal,
+            debugLogging: false,
+          });
+
+          const chip = await esploader.main();
+          appendLog(`Connected to ${chip}. Wiping entire flash memory (this takes ~5-10 seconds)...`, 'flasher');
+          els.flashPhaseText.textContent = 'Erasing entire ESP32 flash...';
+          els.flashProgressBar.style.width = '70%';
+
+          await esploader.eraseFlash();
+
+          els.flashProgressBar.style.width = '100%';
+          els.flashPercentText.textContent = '100%';
+          els.flashPhaseText.textContent = 'Flash completely erased!';
+          appendLog('Entire ESP32 flash erased! Now flash your .merged.bin file at 0x0.', 'success');
+
+          await transport.setDTR(false);
+          await transport.setRTS(true);
+          await delay(120);
+          await transport.setRTS(false);
+          await transport.disconnect();
+          transport = null;
+
+          portMode = 'disconnected';
+          updateUsbUI();
+          showToast('Old code completely wiped! Now flash your .merged.bin file at 0x0.', 'success');
+
+          await delay(300);
+          await startSerialMonitor();
         } catch (err) {
-          showToast('Failed to send settings: ' + err.message, 'error');
-        }
-      }
-
-      // ==================== DIRECT USB FIRMWARE FLASHER (esptool-js) ====================
-
-      /** Dynamically load esptool-js ESM bundle from CDN */
-      async function loadEsptoolJs() {
-        if (esptoolModuleCache) return esptoolModuleCache;
-        const cdns = [
-          'https://unpkg.com/esptool-js@0.5.4/bundle.js',
-          'https://unpkg.com/esptool-js/bundle.js',
-        ];
-        let lastErr = null;
-        for (const url of cdns) {
-          try {
-            esptoolModuleCache = await import(url);
-            if (esptoolModuleCache && esptoolModuleCache.ESPLoader && esptoolModuleCache.Transport) {
-              return esptoolModuleCache;
-            }
-          } catch (err) {
-            lastErr = err;
+          appendLog('Erase failed: ' + err.message, 'error');
+          showToast('Erase failed: ' + err.message, 'error');
+          if (transport) {
+            try { await transport.disconnect(); } catch (_) {}
           }
+          portMode = 'disconnected';
+          updateUsbUI();
+        } finally {
+          els.flashBtn.disabled = false;
+          els.eraseFlashBtn.disabled = false;
+          els.eraseFlashBtnText.textContent = 'Erase Flash';
+          setTimeout(() => els.flashProgressWrap.classList.add('hidden'), 2000);
         }
-        throw new Error('Could not load esptool-js library: ' + (lastErr ? lastErr.message : 'Network error'));
       }
 
       /** Flash the loaded .bin firmware straight to the connected ESP32 */
@@ -1164,7 +1148,21 @@
         const eraseAll = els.eraseAllCheck.checked;
         const autoPush = els.autoPushConfigCheck.checked && els.wifiSsid.value.trim().length > 0;
 
+        // Guard against common mistakes that leave old code running or prevent booting
+        if (loadedFirmware.kind === 'merged' && offset !== 0x0) {
+          showToast('Merged binaries MUST be flashed at offset 0x0. Switched offset to 0x0.', 'info');
+          els.flashOffsetSelect.value = '0x0';
+        }
+        if (loadedFirmware.kind === 'app' && eraseAll) {
+          showToast('Warning: Erasing all flash with an app-only .ino.bin removes the bootloader! Use the .merged.bin file instead.', 'error');
+          appendLog('Blocked: App-only .ino.bin cannot boot after full erase. Export & upload *.ino.merged.bin at 0x0 instead.', 'error');
+          return;
+        }
+
+        const finalOffset = parseInt(els.flashOffsetSelect.value, 16);
+
         els.flashBtn.disabled = true;
+        els.eraseFlashBtn.disabled = true;
         els.flashBtnText.textContent = 'Flashing in progress...';
         els.flashProgressWrap.classList.remove('hidden');
         els.flashProgressBar.style.width = '0%';
@@ -1223,15 +1221,23 @@
           const chip = await esploader.main();
           appendLog(`Detected chip: ${chip}`, 'success');
 
-          els.flashPhaseText.textContent = `Writing ${loadedFirmware.name} at 0x${offset.toString(16)}...`;
+          // Explicitly erase entire flash first when checked (guarantees old code & OTA slots are wiped)
+          if (eraseAll) {
+            els.flashPhaseText.textContent = 'Erasing old code from entire flash (~5-10s)...';
+            appendLog('Erasing entire ESP32 flash memory to clear old code & partition table...', 'flasher');
+            await esploader.eraseFlash();
+            appendLog('Flash erased cleanly! Starting firmware write...', 'success');
+          }
+
+          els.flashPhaseText.textContent = `Writing ${loadedFirmware.name} at 0x${finalOffset.toString(16)}...`;
           const binaryData = uint8ArrayToBinaryString(loadedFirmware.bytes);
 
           await esploader.writeFlash({
-            fileArray: [{ data: binaryData, address: offset }],
+            fileArray: [{ data: binaryData, address: finalOffset }],
             flashSize: 'keep',
             flashMode: 'keep',
             flashFreq: 'keep',
-            eraseAll,
+            eraseAll: false,
             compress: true,
             reportProgress: (_fileIndex, written, total) => {
               const pct = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
@@ -1280,6 +1286,7 @@
           updateUsbUI();
         } finally {
           els.flashBtn.disabled = false;
+          els.eraseFlashBtn.disabled = false;
           els.flashBtnText.textContent = 'Flash Firmware to ESP32';
           setTimeout(() => {
             els.flashProgressWrap.classList.add('hidden');
@@ -1290,17 +1297,29 @@
       // ==================== FIRMWARE .BIN FILE & URL LOADING ====================
 
       function setLoadedFirmware(name, uint8Array) {
-        loadedFirmware = { name, bytes: uint8Array };
+        const kind = detectFirmwareKind(uint8Array, name);
+        loadedFirmware = { name, bytes: uint8Array, kind };
         els.binFileNameLabel.innerHTML = `<span class="text-emerald-400">${escapeHtml(name)}</span>`;
         els.binFileMetaLabel.textContent = `Ready to flash • ${formatBytes(uint8Array.length)}`;
 
-        // Smart default offset detection based on filename
-        if (name.toLowerCase().includes('merged') || name.toLowerCase().includes('full')) {
+        // Configure offset & erase safely based on inspected binary headers
+        els.binDetectionBanner.classList.remove('hidden');
+        if (kind === 'merged') {
           els.flashOffsetSelect.value = '0x0';
-        } else {
+          els.eraseAllCheck.checked = true;
+          els.binDetectionBanner.className = 'rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-200 p-3 text-xs leading-relaxed';
+          els.binDetectionBanner.innerHTML = '<strong>Merged Full Binary detected!</strong> Offset set to <code class="bg-zinc-900 px-1 rounded">0x0</code> and <strong>Erase entire flash</strong> enabled so all old code &amp; partitions are completely replaced.';
+        } else if (kind === 'app') {
           els.flashOffsetSelect.value = '0x10000';
+          els.eraseAllCheck.checked = false;
+          els.binDetectionBanner.className = 'rounded-xl border border-amber-500/35 bg-amber-500/10 text-amber-200 p-3 text-xs leading-relaxed';
+          els.binDetectionBanner.innerHTML = '<strong>App-only (.ino.bin) detected (0x10000).</strong> If your ESP32 still boots old code after flashing this, upload the <code class="bg-zinc-900 px-1 rounded">*.ino.merged.bin</code> file from Arduino IDE\'s <code class="bg-zinc-900 px-1 rounded">build/</code> folder instead so the bootloader &amp; 3MB partition table get updated too.';
+        } else {
+          els.binDetectionBanner.className = 'rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 p-3 text-xs leading-relaxed';
+          els.binDetectionBanner.textContent = 'Custom binary loaded. Double-check the Flash Offset (0x0 for merged images, 0x10000 for app-only images).';
         }
-        appendLog(`Loaded firmware file "${name}" (${formatBytes(uint8Array.length)}).`, 'system');
+
+        appendLog(`Loaded firmware "${name}" (${formatBytes(uint8Array.length)}, detected: ${kind}).`, 'system');
         showToast(`Loaded "${name}"`, 'success');
       }
 
@@ -1659,9 +1678,9 @@ void loop() {
       // Hardware EN Reset & USB Config Push
       els.pulseEnBtn.addEventListener('click', pulseEnReset);
       els.pushConfigUsbBtn.addEventListener('click', pushSettingsOverUsb);
-
-      // Flash Button
+      // Flash & Erase Buttons
       els.flashBtn.addEventListener('click', flashFirmwareToEsp32);
+      els.eraseFlashBtn.addEventListener('click', eraseEntireFlashOnly);
 
       // Settings Inputs
       [els.wifiSsid, els.playlistUrl, els.mdnsName].forEach((input) => {
