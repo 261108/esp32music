@@ -1,0 +1,308 @@
+name: Build ESP32 Music Firmware
+
+on:
+  push:
+    paths:
+      - '.github/workflows/build-firmware.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install arduino-cli
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
+          echo "$PWD/bin" >> $GITHUB_PATH
+
+      - name: Install ESP32 Core & Audio Libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          mkdir -p libs
+          git clone --depth 1 https://github.com/pschatzmann/arduino-audio-tools.git libs/arduino-audio-tools
+          git clone --depth 1 https://github.com/pschatzmann/codec-helix.git libs/codec-helix
+
+      - name: Write ESP32 Music Player Sketch
+        run: |
+          mkdir -p esp32_music_player
+          cat << 'ESP32_EOF' > esp32_music_player/esp32_music_player.ino
+          #include <WiFi.h>
+          #include <WiFiClientSecure.h>
+          #include <HTTPClient.h>
+          #include <WebServer.h>
+          #include <ESPmDNS.h>
+          #include <Preferences.h>
+          #include <vector>
+          
+          #include "AudioTools.h"
+          #include "AudioTools/AudioCodecs/CodecMP3Helix.h"
+          #include "AudioTools/Communication/AudioHttp.h"
+          
+          // Default values (updated privately over USB using ESP32 Web Flasher!)
+          const char *DEFAULT_SSID     = "";
+          const char *DEFAULT_PASS     = "";
+          const char *DEFAULT_PLAYLIST = "https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt";
+          const char *DEFAULT_MDNS     = "esp32music";
+          const int   DEFAULT_VOL_PCT  = 50;
+          
+          Preferences prefs;
+          String cfgSsid, cfgPass, cfgPlaylistUrl, cfgMdns;
+          float currentVolume = 0.5f;
+          
+          struct Track { String title; String url; };
+          std::vector<Track> playlist;
+          int currentIndex = -1;
+          String nowPlayingTitle = "Stopped";
+          bool isPlaying = false;
+          bool dacRunning = false;
+          unsigned long lastDataMs = 0;
+          String serialRxLine = "";
+          
+          WiFiClient httpClient;
+          WiFiClientSecure httpsClient;
+          URLStream urlStream;
+          AnalogAudioStream out;
+          AnalogConfig outCfg;
+          VolumeStream volume(out);
+          MP3DecoderHelix mp3;
+          EncodedAudioStream dec(&volume, &mp3);
+          StreamCopy copier(dec, urlStream);
+          WebServer server(80);
+          
+          void loadConfig() {
+            prefs.begin("esp32music", true);
+            cfgSsid        = prefs.getString("ssid", DEFAULT_SSID);
+            cfgPass        = prefs.getString("pass", DEFAULT_PASS);
+            cfgPlaylistUrl = prefs.getString("url",  DEFAULT_PLAYLIST);
+            cfgMdns        = prefs.getString("mdns", DEFAULT_MDNS);
+            int volPct     = prefs.getInt("vol", DEFAULT_VOL_PCT);
+            prefs.end();
+            currentVolume = constrain(volPct, 0, 100) / 100.0f;
+          }
+          
+          void saveConfig() {
+            prefs.begin("esp32music", false);
+            prefs.putString("ssid", cfgSsid);
+            prefs.putString("pass", cfgPass);
+            prefs.putString("url",  cfgPlaylistUrl);
+            prefs.putString("mdns", cfgMdns);
+            prefs.putInt("vol", (int)(currentVolume * 100));
+            prefs.end();
+            Serial.println("CONFIG_SAVED");
+          }
+          
+          void startDac() { if (!dacRunning) { out.begin(outCfg); dacRunning = true; } }
+          void stopDac()  { if (dacRunning)  { out.end(); dacRunning = false; } }
+          void stopPlayback() { isPlaying = false; urlStream.end(); dec.end(); stopDac(); }
+          
+          bool playUrl(const String &title, const String &url) {
+            stopPlayback();
+            Serial.printf("Playing: %s (%s)\n", title.c_str(), url.c_str());
+            if (url.startsWith("https://")) urlStream.setClient(httpsClient);
+            else urlStream.setClient(httpClient);
+          
+            startDac();
+            dec.begin();
+            volume.setVolume(currentVolume);
+            if (urlStream.begin(url.c_str(), "audio/mp3")) {
+              copier.begin(dec, urlStream);
+              nowPlayingTitle = title;
+              isPlaying = true;
+              lastDataMs = millis();
+              return true;
+            }
+            Serial.println("Failed to open audio stream.");
+            stopPlayback();
+            return false;
+          }
+          
+          void playTrack(int idx) {
+            if (playlist.empty()) return;
+            if (idx < 0) idx = (int)playlist.size() - 1;
+            if (idx >= (int)playlist.size()) idx = 0;
+            currentIndex = idx;
+            playUrl(playlist[currentIndex].title, playlist[currentIndex].url);
+          }
+          
+          bool fetchPlaylist() {
+            stopPlayback();
+            playlist.clear();
+            currentIndex = -1;
+            if (!cfgPlaylistUrl.startsWith("http")) {
+              Serial.println("No playlist URL configured.");
+              return false;
+            }
+            HTTPClient http;
+            http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+            bool ok = cfgPlaylistUrl.startsWith("https://")
+              ? http.begin(httpsClient, cfgPlaylistUrl)
+              : http.begin(httpClient, cfgPlaylistUrl);
+            if (!ok) { Serial.println("Playlist fetch failed"); return false; }
+          
+            int code = http.GET();
+            if (code != HTTP_CODE_OK) {
+              Serial.printf("Playlist fetch failed, HTTP code: %d\n", code);
+              http.end();
+              return false;
+            }
+            String body = http.getString();
+            http.end();
+          
+            int start = 0;
+            while (start < (int)body.length()) {
+              int end = body.indexOf('\n', start);
+              if (end == -1) end = body.length();
+              String line = body.substring(start, end);
+              line.trim();
+              start = end + 1;
+              if (line.length() == 0 || line.startsWith("#")) continue;
+          
+              Track t;
+              int sep = line.indexOf('|');
+              if (sep > 0) {
+                t.title = line.substring(0, sep); t.title.trim();
+                t.url   = line.substring(sep + 1); t.url.trim();
+              } else {
+                t.url = line;
+                int slash = line.lastIndexOf('/');
+                t.title = (slash >= 0) ? line.substring(slash + 1) : line;
+              }
+              if (t.url.startsWith("http://") || t.url.startsWith("https://")) playlist.push_back(t);
+            }
+            Serial.printf("Loaded %d tracks from playlist.\n", (int)playlist.size());
+            return !playlist.empty();
+          }
+          
+          void handleSerialCommand(String cmd) {
+            cmd.trim();
+            if (!cmd.length()) return;
+            if (cmd.startsWith("SET_SSID "))      { cfgSsid = cmd.substring(9); Serial.println("OK SSID"); }
+            else if (cmd.startsWith("SET_PASS ")) { cfgPass = cmd.substring(9); Serial.println("OK PASS"); }
+            else if (cmd.startsWith("SET_URL "))  { cfgPlaylistUrl = cmd.substring(8); Serial.println("OK URL"); }
+            else if (cmd.startsWith("SET_MDNS ")) { cfgMdns = cmd.substring(9); Serial.println("OK MDNS"); }
+            else if (cmd.startsWith("SET_VOL "))  { currentVolume = constrain(cmd.substring(8).toInt(), 0, 100) / 100.0f; volume.setVolume(currentVolume); Serial.println("OK VOL"); }
+            else if (cmd == "SAVE_REBOOT")        { saveConfig(); delay(250); ESP.restart(); }
+            else if (cmd == "NEXT")               { playTrack(currentIndex + 1); }
+            else if (cmd == "PREV")               { playTrack(currentIndex - 1); }
+            else if (cmd == "TOGGLE")             { if (isPlaying) stopPlayback(); else playTrack(max(0, currentIndex)); }
+            else if (cmd == "RELOAD")             { if (fetchPlaylist()) playTrack(0); }
+            else if (cmd == "VOL+")               { currentVolume = min(1.0f, currentVolume + 0.1f); volume.setVolume(currentVolume); Serial.printf("Volume: %d%%\n", (int)(currentVolume*100)); }
+            else if (cmd == "VOL-")               { currentVolume = max(0.0f, currentVolume - 0.1f); volume.setVolume(currentVolume); Serial.printf("Volume: %d%%\n", (int)(currentVolume*100)); }
+            else if (cmd == "STATUS")             {
+              Serial.printf("SSID: %s | IP: %s | Tracks: %d | Playing: %s | Vol: %d%%\n",
+                cfgSsid.c_str(), WiFi.localIP().toString().c_str(), (int)playlist.size(),
+                nowPlayingTitle.c_str(), (int)(currentVolume * 100));
+            }
+          }
+          
+          void setupWebServer() {
+            server.on("/", []() {
+              String h = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>";
+              h += "<body style='font-family:sans-serif;background:#111;color:#eee;padding:20px;max-width:480px;margin:auto'><h2>ESP32 Music Player</h2>";
+              h += "<p>Now Playing: <b>" + nowPlayingTitle + "</b></p>";
+              h += "<p><a href='/prev' style='color:#4ade80'>Prev</a> | <a href='/next' style='color:#4ade80'>Next</a> | <a href='/reload' style='color:#4ade80'>Reload Playlist</a></p>";
+              h += "<h3>Playlist (" + String(playlist.size()) + ")</h3>";
+              for (int i = 0; i < (int)playlist.size(); i++) {
+                h += "<p><a href='/play?i=" + String(i) + "' style='color:#38bdf8'>" + String(i + 1) + ". " + playlist[i].title + "</a></p>";
+              }
+              h += "</body></html>";
+              server.send(200, "text/html", h);
+            });
+            server.on("/play",   []() { if (server.hasArg("i")) playTrack(server.arg("i").toInt()); server.sendHeader("Location", "/"); server.send(303); });
+            server.on("/next",   []() { playTrack(currentIndex + 1); server.sendHeader("Location", "/"); server.send(303); });
+            server.on("/prev",   []() { playTrack(currentIndex - 1); server.sendHeader("Location", "/"); server.send(303); });
+            server.on("/reload", []() { if (fetchPlaylist()) playTrack(0); server.sendHeader("Location", "/"); server.send(303); });
+            server.begin();
+          }
+          
+          void setup() {
+            Serial.begin(115200);
+            delay(200);
+            Serial.println("\n=== ESP32 Music Player Booting ===");
+            Serial.println("READY_FOR_CONFIG");
+            AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
+            loadConfig();
+          
+            if (cfgSsid.length() > 0 && cfgSsid != "YOUR_WIFI_NAME") {
+              WiFi.mode(WIFI_STA);
+              WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
+              Serial.printf("Connecting to Wi-Fi: %s", cfgSsid.c_str());
+              unsigned long t0 = millis();
+              while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
+                delay(400);
+                Serial.print(".");
+              }
+              Serial.println();
+          
+              if (WiFi.status() == WL_CONNECTED) {
+                Serial.print("Connected! Open in browser: http://");
+                Serial.println(WiFi.localIP());
+                if (MDNS.begin(cfgMdns.c_str())) {
+                  Serial.printf("Or open: http://%s.local\n", cfgMdns.c_str());
+                }
+              } else {
+                Serial.println("Wi-Fi failed! Send SET_SSID / SET_PASS / SAVE_REBOOT over USB.");
+              }
+            } else {
+              Serial.println("No Wi-Fi configured yet! Click 'Push Settings via USB' on the website.");
+            }
+          
+            httpsClient.setInsecure();
+            outCfg = out.defaultConfig(TX_MODE);
+            auto vcfg = volume.defaultConfig();
+            vcfg.copyFrom(outCfg);
+            vcfg.volume = currentVolume;
+            volume.begin(vcfg);
+            setupWebServer();
+          
+            if (WiFi.status() == WL_CONNECTED) {
+              if (fetchPlaylist()) playTrack(0);
+              else playUrl("Fallback Jazz Radio", "http://stream.srg-ssr.ch/m/rsj/mp3_128");
+            }
+          }
+          
+          void loop() {
+            server.handleClient();
+            while (Serial.available()) {
+              char c = (char)Serial.read();
+              if (c == '\n') { handleSerialCommand(serialRxLine); serialRxLine = ""; }
+              else if (c != '\r') serialRxLine += c;
+            }
+            if (isPlaying) {
+              size_t bytes = copier.copy();
+              if (bytes > 0) lastDataMs = millis();
+              else if (millis() - lastDataMs > 3000 && !playlist.empty()) playTrack(currentIndex + 1);
+            }
+          }
+          
+          ESP32_EOF
+
+      - name: Compile Merged ESP32 Firmware (.merged.bin)
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
+            --libraries ./libs \
+            --export-binaries \
+            esp32_music_player
+          MERGED=$(find esp32_music_player/build -name "*.merged.bin" | head -n 1)
+          if [ -z "$MERGED" ]; then echo "Merged binary not found!"; exit 1; fi
+          cp "$MERGED" firmware.merged.bin
+          ls -lh firmware.merged.bin
+
+      - name: Publish firmware.merged.bin to Repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main || true
+          git add firmware.merged.bin
+          git diff --staged --quiet || git commit -m "Build ESP32 firmware.merged.bin"
+          git push
