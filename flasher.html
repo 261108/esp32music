@@ -1,0 +1,1802 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 Web Flasher &amp; Serial Studio</title>
+
+  <!-- Load Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200 overflow-x-hidden">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-30 bg-zinc-950/85 backdrop-blur-md border-b border-zinc-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <!-- Chip / USB Flash Icon -->
+          <svg class="w-5 h-5 text-zinc-950" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">ESP32 Web Flasher</h1>
+          <p class="text-xs text-zinc-400 truncate">USB Flash &bull; Config Provisioning &bull; Live EN Boot Log</p>
+        </div>
+      </div>
+
+      <!-- Navigation & USB Connection Controls -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Link back to user's published Music Studio on Google Sites -->
+        <a
+          href="https://sites.google.com/view/esp32music/full-page-embed"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300 transition flex items-center gap-1.5"
+          title="Open your published Music Uploader website"
+        >
+          <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+          </svg>
+          <span class="hidden sm:inline">Music Studio</span>
+        </a>
+
+        <!-- Get Ready-to-Compile .ino Sketch Button -->
+        <button
+          id="openSketchModalBtn"
+          type="button"
+          class="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-200 transition flex items-center gap-1.5"
+        >
+          <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span>Get .ino Sketch</span>
+        </button>
+
+        <!-- USB Port Status Indicator -->
+        <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-medium">
+          <span id="usbDot" class="w-2 h-2 rounded-full bg-zinc-500 shrink-0"></span>
+          <span id="usbStatusText" class="text-zinc-300 max-w-[130px] truncate">No ESP32 Linked</span>
+        </div>
+
+        <!-- Connect / Disconnect USB Button -->
+        <button
+          id="connectUsbBtn"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs sm:text-sm font-semibold transition shadow-md shadow-emerald-500/15 flex items-center gap-1.5"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h8m-4-4v4m0 14v-6m-4 2h8a2 2 0 002-2V9a2 2 0 00-2-2H8a2 2 0 00-2 2v4a2 2 0 002 2z" />
+          </svg>
+          <span id="connectUsbBtnText">Connect USB</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+
+    <!-- Web Serial Compatibility / Iframe Guard Banner (Shown automatically when needed) -->
+    <section id="serialWarningBanner" class="hidden rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-start gap-3">
+        <div class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <div class="text-xs sm:text-sm">
+          <p id="serialWarningTitle" class="font-semibold text-amber-200">USB Flashing Requires Desktop Chrome or Edge</p>
+          <p id="serialWarningDesc" class="text-zinc-300 mt-0.5">
+            Note: Google Sites embeds block Web Serial USB permissions inside sandboxed iframes. For direct USB flashing, host this file on GitHub Pages or save it as an <code class="bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-100">.html</code> file and open it directly in Chrome/Edge.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Two-Column Studio Layout (Config & Flash on Left, Live EN Boot Log on Right) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- ==================== LEFT COLUMN: CONFIG & FLASHING (5 COLS) ==================== -->
+      <div class="lg:col-span-5 space-y-5">
+
+        <!-- CARD 1: ESP32 SETTINGS (Wi-Fi, Password, Playlist URL, mDNS, Volume) -->
+        <section class="bg-zinc-900/75 border border-zinc-800/90 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-white flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold flex items-center justify-center">1</span>
+                <span>Device &amp; Wi-Fi Settings</span>
+              </h2>
+              <p class="text-xs text-zinc-400 mt-0.5">Fill in your details before flashing or pushing over USB</p>
+            </div>
+            <button
+              id="clearFieldsBtn"
+              type="button"
+              class="text-xs text-zinc-400 hover:text-zinc-200 px-2.5 py-1.5 rounded-lg hover:bg-zinc-800 transition"
+            >
+              Reset
+            </button>
+          </div>
+
+          <div class="space-y-3.5">
+            <!-- Wi-Fi SSID -->
+            <div>
+              <label for="wifiSsid" class="block text-xs font-medium text-zinc-300 mb-1">
+                Wi-Fi Name / SSID <span class="text-zinc-500">(2.4 GHz only)</span>
+              </label>
+              <input
+                id="wifiSsid"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter your 2.4 GHz Wi-Fi name"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-sm text-white placeholder-zinc-500 transition"
+              />
+            </div>
+
+            <!-- Wi-Fi Password with Show/Hide Toggle -->
+            <div>
+              <label for="wifiPass" class="block text-xs font-medium text-zinc-300 mb-1">Wi-Fi Password</label>
+              <div class="relative">
+                <input
+                  id="wifiPass"
+                  type="password"
+                  autocomplete="off"
+                  placeholder="Enter your Wi-Fi password"
+                  class="w-full pl-3.5 pr-11 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-sm text-white placeholder-zinc-500 transition"
+                />
+                <button
+                  id="togglePassBtn"
+                  type="button"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-zinc-400 hover:text-white transition"
+                  title="Show or hide password"
+                >
+                  <svg id="eyeIcon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Online Playlist URL (Pre-filled for 261108/esp32music) -->
+            <div>
+              <label for="playlistUrl" class="block text-xs font-medium text-zinc-300 mb-1">
+                Online <code class="text-emerald-400">playlist.txt</code> URL
+              </label>
+              <input
+                id="playlistUrl"
+                type="url"
+                autocomplete="off"
+                value="https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt"
+                placeholder="https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs font-mono text-white placeholder-zinc-500 transition"
+              />
+              <p class="text-[11px] text-zinc-500 mt-1">
+                Pre-filled for your <span class="text-zinc-300">261108/esp32music</span> repo (edit if your branch is different).
+              </p>
+            </div>
+
+            <!-- Device Hostname & Startup Volume Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="mdnsName" class="block text-xs font-medium text-zinc-300 mb-1">Local Web Name (mDNS)</label>
+                <div class="flex items-center rounded-xl bg-zinc-950 border border-zinc-800 focus-within:border-emerald-500 overflow-hidden transition">
+                  <input
+                    id="mdnsName"
+                    type="text"
+                    value="esp32music"
+                    placeholder="esp32music"
+                    class="w-full px-3 py-2.5 bg-transparent focus:outline-none text-xs font-mono text-white"
+                  />
+                  <span class="pr-3 text-[11px] font-mono text-zinc-500 shrink-0">.local</span>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label for="startupVolume" class="text-xs font-medium text-zinc-300">Startup Volume</label>
+                  <span id="startupVolumeLabel" class="text-xs font-mono text-emerald-400 font-semibold">50%</span>
+                </div>
+                <div class="h-[40px] flex items-center px-3 rounded-xl bg-zinc-950 border border-zinc-800">
+                  <input
+                    id="startupVolume"
+                    type="range"
+                    min="10"
+                    max="100"
+                    value="50"
+                    class="w-full accent-emerald-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- Pinout Reminder + Direct USB Config Push -->
+            <div class="rounded-xl bg-zinc-950/90 border border-zinc-800/80 p-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="text-[11px] text-zinc-400">
+                <span class="text-zinc-200 font-medium">AUX Wiring:</span> GPIO 25 (L) &bull; GPIO 26 (R) &bull; GND
+              </div>
+              <button
+                id="pushConfigUsbBtn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition flex items-center gap-1.5"
+                title="Send Wi-Fi & Playlist settings directly over USB without reflashing firmware"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                <span>Push Settings via USB</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- CARD 2: DIRECT USB FIRMWARE FLASHER (esptool-js) -->
+        <section class="bg-zinc-900/75 border border-zinc-800/90 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-white flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold flex items-center justify-center">2</span>
+                <span>Flash Firmware to ESP32</span>
+              </h2>
+              <p class="text-xs text-zinc-400 mt-0.5">Select your compiled <code class="text-zinc-300">.bin</code> image and flash over USB</p>
+            </div>
+            <button
+              id="howToGetBinBtn"
+              type="button"
+              class="text-xs text-emerald-400 hover:text-emerald-300 font-medium px-2 py-1 rounded-lg hover:bg-emerald-500/10 transition"
+            >
+              Need a .bin?
+            </button>
+          </div>
+
+          <!-- Firmware File Dropzone -->
+          <label
+            id="binDropZone"
+            for="binFileInput"
+            class="group flex flex-col items-center justify-center w-full rounded-2xl border-2 border-dashed border-zinc-700 hover:border-emerald-400/70 bg-zinc-950/60 hover:bg-emerald-500/[0.04] transition-all cursor-pointer p-5 text-center"
+          >
+            <input id="binFileInput" type="file" accept=".bin" class="hidden" />
+            <div class="w-10 h-10 rounded-xl bg-zinc-900 group-hover:bg-emerald-500/15 border border-zinc-800 flex items-center justify-center mb-2 transition">
+              <svg class="w-5 h-5 text-zinc-400 group-hover:text-emerald-400 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <p id="binFileNameLabel" class="text-sm font-medium text-zinc-200 truncate max-w-full px-2">
+              Drop <span class="text-emerald-400">firmware.bin</span> here or click to browse
+            </p>
+            <p id="binFileMetaLabel" class="text-[11px] text-zinc-500 mt-1">
+              Supports merged full binary (0x0) or Arduino app binary (0x10000)
+            </p>
+          </label>
+
+          <!-- Optional: Load .bin from Direct URL -->
+          <div class="flex gap-2">
+            <input
+              id="binUrlInput"
+              type="url"
+              placeholder="Or paste direct firmware .bin URL (optional)"
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs font-mono text-zinc-200 placeholder-zinc-500"
+            />
+            <button
+              id="loadBinUrlBtn"
+              type="button"
+              class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition shrink-0"
+            >
+              Fetch
+            </button>
+          </div>
+
+          <!-- Flash Options Grid -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="flashOffsetSelect" class="block text-xs font-medium text-zinc-400 mb-1">Flash Offset</label>
+              <select
+                id="flashOffsetSelect"
+                class="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs text-white"
+              >
+                <option value="0x10000">0x10000 (Arduino App .bin)</option>
+                <option value="0x0">0x0 (Merged Full .bin)</option>
+              </select>
+            </div>
+            <div>
+              <label for="flashBaudSelect" class="block text-xs font-medium text-zinc-400 mb-1">Flash Speed</label>
+              <select
+                id="flashBaudSelect"
+                class="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs text-white"
+              >
+                <option value="460800" selected>460800 baud (Fast)</option>
+                <option value="115200">115200 baud (Safe / Long USB)</option>
+                <option value="921600">921600 baud (Turbo)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Advanced Checkboxes -->
+          <div class="space-y-2 pt-1">
+            <label class="flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer select-none">
+              <input id="autoPushConfigCheck" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded" />
+              <span>Automatically send Wi-Fi &amp; Playlist settings after flashing</span>
+            </label>
+            <label class="flex items-center gap-2.5 text-xs text-zinc-400 cursor-pointer select-none">
+              <input id="eraseAllCheck" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+              <span>Erase entire flash before writing (use with Merged 0x0 image)</span>
+            </label>
+          </div>
+
+          <!-- Flash Progress Indicator -->
+          <div id="flashProgressWrap" class="hidden rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span id="flashPhaseText" class="font-medium text-emerald-300 truncate pr-2">Preparing bootloader...</span>
+              <span id="flashPercentText" class="font-mono text-zinc-300 shrink-0">0%</span>
+            </div>
+            <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+              <div id="flashProgressBar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-150 w-0"></div>
+            </div>
+          </div>
+
+          <!-- Flash Action Button -->
+          <button
+            id="flashBtn"
+            type="button"
+            class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 text-sm font-bold transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span id="flashBtnText">Flash Firmware to ESP32</span>
+          </button>
+
+          <p class="text-[11px] text-zinc-500 text-center">
+            Tip: If connecting hangs at <code class="text-zinc-400">Connecting...</code>, hold the <strong class="text-zinc-300">BOOT</strong> button on your ESP32 for 2 seconds.
+          </p>
+        </section>
+      </div>
+
+      <!-- ==================== RIGHT COLUMN: LIVE SERIAL MONITOR & EN DIAGNOSTICS (7 COLS) ==================== -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- CARD 3: LIVE EN-BUTTON BOOT HEALTH DIAGNOSTICS -->
+        <section class="bg-zinc-900/75 border border-zinc-800/90 rounded-2xl p-4 sm:p-5 space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-white flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-cyan-500/15 text-cyan-400 text-xs font-bold flex items-center justify-center">3</span>
+                <span>Live Boot Check (Press ESP32 EN Button)</span>
+              </h2>
+              <p class="text-xs text-zinc-400 mt-0.5">Connect USB, then click your ESP32's physical <strong>EN</strong> button or <strong>Pulse EN</strong> below</p>
+            </div>
+            <!-- Extracted Live IP Link (appears automatically once Wi-Fi connects) -->
+            <a
+              id="detectedIpLink"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-semibold transition items-center gap-1.5"
+            >
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span id="detectedIpText">http://192.168.1.x</span>
+            </a>
+          </div>
+
+          <!-- 4 Auto-Updating Diagnostic Pills -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div id="diagBoot" class="rounded-xl bg-zinc-950 border border-zinc-800 p-3 transition">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-zinc-400">ESP32 Boot</span>
+                <span class="diag-dot w-2.5 h-2.5 rounded-full bg-zinc-700"></span>
+              </div>
+              <p class="diag-val text-xs font-semibold text-zinc-300 mt-1 truncate">Waiting for EN</p>
+            </div>
+
+            <div id="diagWifi" class="rounded-xl bg-zinc-950 border border-zinc-800 p-3 transition">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-zinc-400">Wi-Fi</span>
+                <span class="diag-dot w-2.5 h-2.5 rounded-full bg-zinc-700"></span>
+              </div>
+              <p class="diag-val text-xs font-semibold text-zinc-300 mt-1 truncate">Not detected</p>
+            </div>
+
+            <div id="diagPlaylist" class="rounded-xl bg-zinc-950 border border-zinc-800 p-3 transition">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-zinc-400">Playlist</span>
+                <span class="diag-dot w-2.5 h-2.5 rounded-full bg-zinc-700"></span>
+              </div>
+              <p class="diag-val text-xs font-semibold text-zinc-300 mt-1 truncate">Pending</p>
+            </div>
+
+            <div id="diagAudio" class="rounded-xl bg-zinc-950 border border-zinc-800 p-3 transition">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-zinc-400">Audio Stream</span>
+                <span class="diag-dot w-2.5 h-2.5 rounded-full bg-zinc-700"></span>
+              </div>
+              <p class="diag-val text-xs font-semibold text-zinc-300 mt-1 truncate">Idle</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- CARD 4: SERIAL MONITOR LOG PANEL -->
+        <section class="bg-zinc-900/75 border border-zinc-800/90 rounded-2xl overflow-hidden flex flex-col">
+          <!-- Log Panel Toolbar -->
+          <div class="p-3.5 sm:p-4 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-sm font-semibold text-white">Serial Log Panel</h3>
+              <select
+                id="monitorBaudSelect"
+                class="px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs font-mono text-zinc-300 focus:outline-none focus:border-emerald-500"
+                title="Serial Monitor Baud Rate"
+              >
+                <option value="115200" selected>115200 baud</option>
+                <option value="74880">74880 baud</option>
+                <option value="9600">9600 baud</option>
+              </select>
+
+              <!-- Software Pulse EN Button -->
+              <button
+                id="pulseEnBtn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition flex items-center gap-1.5"
+                title="Trigger a hardware EN reset pulse via USB RTS line"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Pulse EN (Reset)</span>
+              </button>
+            </div>
+
+            <!-- Utility Toggles -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer select-none">
+                <input id="timestampsCheck" type="checkbox" checked class="w-3.5 h-3.5 accent-emerald-500 rounded" />
+                <span>Time</span>
+              </label>
+              <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer select-none">
+                <input id="autoscrollCheck" type="checkbox" checked class="w-3.5 h-3.5 accent-emerald-500 rounded" />
+                <span>Scroll</span>
+              </label>
+              <button
+                id="copyLogBtn"
+                type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 transition"
+                title="Copy entire serial log"
+              >
+                Copy
+              </button>
+              <button
+                id="clearLogBtn"
+                type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 transition"
+                title="Clear log output"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- Terminal Output Viewport -->
+          <div
+            id="logOutput"
+            class="h-[360px] sm:h-[430px] overflow-y-auto bg-zinc-950 p-4 font-mono text-xs leading-relaxed space-y-0.5 break-words"
+          >
+            <!-- Log lines appended dynamically -->
+          </div>
+
+          <!-- Quick Serial Control Chips -->
+          <div class="px-3.5 py-2.5 bg-zinc-900/90 border-t border-zinc-800/80 flex items-center gap-1.5 overflow-x-auto">
+            <span class="text-[11px] text-zinc-500 font-medium shrink-0 mr-1">Quick Cmd:</span>
+            <button type="button" data-cmd="STATUS" class="quick-cmd-btn px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-mono text-zinc-200 transition shrink-0">STATUS</button>
+            <button type="button" data-cmd="NEXT" class="quick-cmd-btn px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-mono text-zinc-200 transition shrink-0">NEXT</button>
+            <button type="button" data-cmd="PREV" class="quick-cmd-btn px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-mono text-zinc-200 transition shrink-0">PREV</button>
+            <button type="button" data-cmd="TOGGLE" class="quick-cmd-btn px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-mono text-zinc-200 transition shrink-0">PLAY/PAUSE</button>
+            <button type="button" data-cmd="RELOAD" class="quick-cmd-btn px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-mono text-zinc-200 transition shrink-0">RELOAD</button>
+            <button type="button" data-cmd="VOL+" class="quick-cmd-btn px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-mono text-zinc-200 transition shrink-0">VOL+</button>
+            <button type="button" data-cmd="VOL-" class="quick-cmd-btn px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-mono text-zinc-200 transition shrink-0">VOL-</button>
+          </div>
+
+          <!-- Send Custom Command Bar -->
+          <form id="serialCmdForm" class="p-3 bg-zinc-900 border-t border-zinc-800/80 flex gap-2">
+            <input
+              id="serialCmdInput"
+              type="text"
+              placeholder="Type a serial command to send to ESP32 (e.g. STATUS)..."
+              class="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs font-mono text-white placeholder-zinc-500"
+            />
+            <button
+              type="submit"
+              class="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition shrink-0"
+            >
+              Send
+            </button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== MODAL: READY-TO-COMPILE .INO SKETCH & .BIN GUIDE ==================== -->
+  <div id="sketchModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-5 border-b border-zinc-800 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-lg font-bold text-white">Provisionable ESP32 Music Firmware (.ino)</h3>
+          <p class="text-xs text-zinc-400 mt-0.5">Pre-filled with your current Wi-Fi, Password &amp; Playlist URL + USB Settings Receiver</p>
+        </div>
+        <button type="button" data-close-modal="sketchModal" class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Why export .bin once explanation -->
+        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-4 text-xs text-zinc-300 space-y-2">
+          <p class="font-semibold text-emerald-400 uppercase tracking-wider text-[11px]">How to Create Your Reusable .bin File (One-Time)</p>
+          <ol class="list-decimal list-inside space-y-1.5 text-zinc-400">
+            <li>Download or copy the <code class="text-zinc-200">.ino</code> sketch below and open it in Arduino IDE (with <code class="text-zinc-200">arduino-audio-tools</code> &amp; <code class="text-zinc-200">arduino-libhelix</code> installed, Partition Scheme: <strong class="text-zinc-200">Huge APP 3MB</strong>).</li>
+            <li>Click <strong class="text-zinc-200">Sketch &rarr; Export Compiled Binary</strong>. Arduino IDE creates a <code class="text-zinc-200">.ino.bin</code> (or <code class="text-zinc-200">.merged.bin</code>) file in your sketch folder.</li>
+            <li>From now on, you never need Arduino IDE again! Drop that <code class="text-zinc-200">.bin</code> into this website to flash any ESP32, or simply click <strong class="text-cyan-300">Push Settings via USB</strong> anytime to update Wi-Fi &amp; Playlist URLs directly in ESP32 NVS memory.</li>
+          </ol>
+        </div>
+
+        <!-- Generated Code Preview -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-medium text-zinc-400">Generated <code class="text-zinc-200">esp32_music_player.ino</code></span>
+            <div class="flex items-center gap-2">
+              <button
+                id="copySketchBtn"
+                type="button"
+                class="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 transition"
+              >
+                Copy Code
+              </button>
+              <button
+                id="downloadSketchBtn"
+                type="button"
+                class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold transition"
+              >
+                Download .ino
+              </button>
+            </div>
+          </div>
+          <pre id="sketchCodePreview" class="w-full max-h-[340px] overflow-auto p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 leading-relaxed"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed top-16 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION LOGIC ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // Default Playlist URL for user's GitHub repository
+      const DEFAULT_PLAYLIST_URL = 'https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt';
+
+      // LocalStorage Key for persisting user form inputs (excluding password for safety)
+      const STORAGE_CFG_KEY = 'esp32_webflasher_cfg_v1';
+
+      // Runtime State
+      let serialPort = null;          // Active Web Serial SerialPort handle
+      let portMode = 'disconnected';  // 'disconnected' | 'monitoring' | 'flashing'
+      let reader = null;              // ReadableStream reader during serial monitoring
+      let readLoopPromise = null;     // Promise tracking the active read loop
+      let monitorKeepReading = false; // Flag to cleanly exit read loop
+      let partialLineBuffer = '';     // Accumulates UART bytes until newline
+      let loadedFirmware = null;      // { name: string, bytes: Uint8Array }
+      let rawLogLines = [];           // Plain text copy of log lines for clipboard export
+      let esptoolModuleCache = null;  // Cached dynamic import of esptool-js
+
+      // DOM Elements
+      const els = {
+        serialWarningBanner: document.getElementById('serialWarningBanner'),
+        serialWarningTitle: document.getElementById('serialWarningTitle'),
+        serialWarningDesc: document.getElementById('serialWarningDesc'),
+        usbDot: document.getElementById('usbDot'),
+        usbStatusText: document.getElementById('usbStatusText'),
+        connectUsbBtn: document.getElementById('connectUsbBtn'),
+        connectUsbBtnText: document.getElementById('connectUsbBtnText'),
+        openSketchModalBtn: document.getElementById('openSketchModalBtn'),
+        howToGetBinBtn: document.getElementById('howToGetBinBtn'),
+
+        // Settings Form
+        wifiSsid: document.getElementById('wifiSsid'),
+        wifiPass: document.getElementById('wifiPass'),
+        togglePassBtn: document.getElementById('togglePassBtn'),
+        playlistUrl: document.getElementById('playlistUrl'),
+        mdnsName: document.getElementById('mdnsName'),
+        startupVolume: document.getElementById('startupVolume'),
+        startupVolumeLabel: document.getElementById('startupVolumeLabel'),
+        clearFieldsBtn: document.getElementById('clearFieldsBtn'),
+        pushConfigUsbBtn: document.getElementById('pushConfigUsbBtn'),
+
+        // Firmware Flasher
+        binDropZone: document.getElementById('binDropZone'),
+        binFileInput: document.getElementById('binFileInput'),
+        binFileNameLabel: document.getElementById('binFileNameLabel'),
+        binFileMetaLabel: document.getElementById('binFileMetaLabel'),
+        binUrlInput: document.getElementById('binUrlInput'),
+        loadBinUrlBtn: document.getElementById('loadBinUrlBtn'),
+        flashOffsetSelect: document.getElementById('flashOffsetSelect'),
+        flashBaudSelect: document.getElementById('flashBaudSelect'),
+        autoPushConfigCheck: document.getElementById('autoPushConfigCheck'),
+        eraseAllCheck: document.getElementById('eraseAllCheck'),
+        flashProgressWrap: document.getElementById('flashProgressWrap'),
+        flashPhaseText: document.getElementById('flashPhaseText'),
+        flashPercentText: document.getElementById('flashPercentText'),
+        flashProgressBar: document.getElementById('flashProgressBar'),
+        flashBtn: document.getElementById('flashBtn'),
+        flashBtnText: document.getElementById('flashBtnText'),
+
+        // Diagnostics & Log Panel
+        detectedIpLink: document.getElementById('detectedIpLink'),
+        detectedIpText: document.getElementById('detectedIpText'),
+        diagBoot: document.getElementById('diagBoot'),
+        diagWifi: document.getElementById('diagWifi'),
+        diagPlaylist: document.getElementById('diagPlaylist'),
+        diagAudio: document.getElementById('diagAudio'),
+        monitorBaudSelect: document.getElementById('monitorBaudSelect'),
+        pulseEnBtn: document.getElementById('pulseEnBtn'),
+        timestampsCheck: document.getElementById('timestampsCheck'),
+        autoscrollCheck: document.getElementById('autoscrollCheck'),
+        copyLogBtn: document.getElementById('copyLogBtn'),
+        clearLogBtn: document.getElementById('clearLogBtn'),
+        logOutput: document.getElementById('logOutput'),
+        serialCmdForm: document.getElementById('serialCmdForm'),
+        serialCmdInput: document.getElementById('serialCmdInput'),
+
+        // Sketch Modal
+        sketchModal: document.getElementById('sketchModal'),
+        sketchCodePreview: document.getElementById('sketchCodePreview'),
+        copySketchBtn: document.getElementById('copySketchBtn'),
+        downloadSketchBtn: document.getElementById('downloadSketchBtn'),
+
+        toastContainer: document.getElementById('toastContainer'),
+      };
+
+      // ==================== GENERAL UTILITIES ====================
+
+      function delay(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+      }
+
+      function nowTimestamp() {
+        const d = new Date();
+        return d.toTimeString().slice(0, 8);
+      }
+
+      /** Convert Uint8Array into a binary string required by esptool-js writeFlash() */
+      function uint8ArrayToBinaryString(u8) {
+        let out = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < u8.length; i += chunkSize) {
+          out += String.fromCharCode.apply(null, u8.subarray(i, i + chunkSize));
+        }
+        return out;
+      }
+
+      /** Copy text reliably even inside sandboxed iframes */
+      function copyToClipboard(text, successMsg) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (ok) {
+            showToast(successMsg || 'Copied!', 'success');
+          } else {
+            showToast('Copy failed. Please highlight and copy manually.', 'error');
+          }
+        } catch (err) {
+          showToast('Copy error: ' + err.message, 'error');
+        }
+      }
+
+      /** Toast notifications (never uses alert/confirm) */
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const styles = {
+          success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-100',
+          error: 'bg-red-950/95 border-red-500/40 text-red-100',
+          info: 'bg-zinc-900/95 border-zinc-700 text-zinc-100',
+        }[type] || 'bg-zinc-900/95 border-zinc-700 text-zinc-100';
+
+        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium transition-all duration-200 ${styles}`;
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', '-translate-y-1.5');
+          setTimeout(() => toast.remove(), 220);
+        }, 3800);
+      }
+
+      // ==================== LOGGING & DIAGNOSTIC PARSER ====================
+
+      /** Update one of the 4 diagnostic status cards */
+      function setDiagState(cardEl, status, label) {
+        const dot = cardEl.querySelector('.diag-dot');
+        const val = cardEl.querySelector('.diag-val');
+
+        cardEl.classList.remove('border-zinc-800', 'border-emerald-500/40', 'border-amber-500/40', 'border-red-500/40');
+        dot.classList.remove('bg-zinc-700', 'bg-emerald-400', 'bg-amber-400', 'bg-red-400', 'animate-pulse');
+
+        if (status === 'ok') {
+          cardEl.classList.add('border-emerald-500/40');
+          dot.classList.add('bg-emerald-400');
+          val.className = 'diag-val text-xs font-semibold text-emerald-300 mt-1 truncate';
+        } else if (status === 'warn') {
+          cardEl.classList.add('border-amber-500/40');
+          dot.classList.add('bg-amber-400', 'animate-pulse');
+          val.className = 'diag-val text-xs font-semibold text-amber-300 mt-1 truncate';
+        } else if (status === 'err') {
+          cardEl.classList.add('border-red-500/40');
+          dot.classList.add('bg-red-400');
+          val.className = 'diag-val text-xs font-semibold text-red-300 mt-1 truncate';
+        } else {
+          cardEl.classList.add('border-zinc-800');
+          dot.classList.add('bg-zinc-700');
+          val.className = 'diag-val text-xs font-semibold text-zinc-300 mt-1 truncate';
+        }
+        val.textContent = label;
+      }
+
+      function resetDiagnostics() {
+        setDiagState(els.diagBoot, 'idle', 'Waiting for EN');
+        setDiagState(els.diagWifi, 'idle', 'Not detected');
+        setDiagState(els.diagPlaylist, 'idle', 'Pending');
+        setDiagState(els.diagAudio, 'idle', 'Idle');
+        els.detectedIpLink.classList.add('hidden');
+        els.detectedIpLink.classList.remove('flex');
+      }
+
+      /** Inspect incoming ESP32 serial lines to automatically verify boot health */
+      function analyzeLogLineForDiagnostics(line) {
+        const lower = line.toLowerCase();
+
+        // 1. Boot detection (triggered when pressing EN button)
+        if (
+          line.includes('rst:0x') ||
+          line.includes('ESP-ROM:') ||
+          line.includes('ets ') ||
+          line.includes('ESP32 Music') ||
+          line.includes('READY_FOR_CONFIG')
+        ) {
+          setDiagState(els.diagBoot, 'ok', 'Booted OK');
+        }
+        if (lower.includes('brownout') || lower.includes('guru meditation') || lower.includes('panic')) {
+          setDiagState(els.diagBoot, 'err', 'Crash / Reset');
+        }
+
+        // 2. Wi-Fi & IP detection
+        if (lower.includes('connecting to wi-fi')) {
+          setDiagState(els.diagWifi, 'warn', 'Connecting...');
+        }
+        const ipMatch = line.match(/\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/);
+        if (ipMatch && !ipMatch[1].startsWith('0.0.0.0')) {
+          const ip = ipMatch[1];
+          setDiagState(els.diagWifi, 'ok', ip);
+          els.detectedIpText.textContent = 'http://' + ip;
+          els.detectedIpLink.href = 'http://' + ip;
+          els.detectedIpLink.classList.remove('hidden');
+          els.detectedIpLink.classList.add('flex');
+        }
+        if (lower.includes('wi-fi failed') || lower.includes('wifi connect timeout')) {
+          setDiagState(els.diagWifi, 'err', 'Check SSID/Pass');
+        }
+
+        // 3. Playlist loading detection
+        const trackMatch = line.match(/Loaded\s+(\d+)\s+tracks/i);
+        if (trackMatch) {
+          setDiagState(els.diagPlaylist, 'ok', `${trackMatch[1]} tracks`);
+        } else if (lower.includes('playlist fetch failed') || lower.includes('no playlist url')) {
+          setDiagState(els.diagPlaylist, 'err', 'Fetch failed');
+        }
+
+        // 4. Audio playback detection
+        const playMatch = line.match(/Playing:\s*(.+)/i);
+        if (playMatch) {
+          setDiagState(els.diagAudio, 'ok', playMatch[1].slice(0, 26));
+        } else if (lower.includes('failed to open audio stream')) {
+          setDiagState(els.diagAudio, 'err', 'Stream failed');
+        }
+      }
+
+      /** Append a styled line to the Serial Log Panel */
+      function appendLog(text, forcedType = null) {
+        const cleanLine = String(text).replace(/\r$/, '');
+        if (!cleanLine.length && forcedType === null) return;
+
+        const ts = nowTimestamp();
+        rawLogLines.push(`[${ts}] ${cleanLine}`);
+        if (rawLogLines.length > 1500) rawLogLines.shift();
+
+        // Determine syntax color based on line content or explicit type
+        let colorClass = 'text-zinc-300';
+        const lower = cleanLine.toLowerCase();
+
+        if (forcedType === 'flasher') {
+          colorClass = 'text-violet-300';
+        } else if (forcedType === 'tx') {
+          colorClass = 'text-amber-300';
+        } else if (forcedType === 'system') {
+          colorClass = 'text-cyan-300';
+        } else if (forcedType === 'error' || lower.includes('error') || lower.includes('failed') || lower.includes('guru meditation') || lower.includes('brownout') || cleanLine.startsWith('E (')) {
+          colorClass = 'text-red-400';
+        } else if (forcedType === 'success' || lower.includes('connected!') || lower.includes('config_saved') || lower.includes('loaded ') || lower.includes('playing:') || lower.includes('hash of data verified')) {
+          colorClass = 'text-emerald-400';
+        } else if (cleanLine.includes('rst:0x') || cleanLine.includes('ets ') || cleanLine.includes('boot:')) {
+          colorClass = 'text-sky-300';
+        }
+
+        const row = document.createElement('div');
+        row.className = 'flex items-start gap-2';
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = `log-ts text-zinc-600 select-none shrink-0 ${els.timestampsCheck.checked ? '' : 'hidden'}`;
+        timeSpan.textContent = ts;
+
+        const msgSpan = document.createElement('span');
+        msgSpan.className = colorClass;
+        msgSpan.textContent = cleanLine;
+
+        row.appendChild(timeSpan);
+        row.appendChild(msgSpan);
+        els.logOutput.appendChild(row);
+
+        // Trim DOM nodes if log gets huge
+        while (els.logOutput.childElementCount > 1000) {
+          els.logOutput.removeChild(els.logOutput.firstElementChild);
+        }
+
+        if (els.autoscrollCheck.checked) {
+          els.logOutput.scrollTop = els.logOutput.scrollHeight;
+        }
+
+        // Run live health checks on incoming ESP32 UART lines
+        if (forcedType === null) {
+          analyzeLogLineForDiagnostics(cleanLine);
+        }
+      }
+
+      // ==================== USB PORT & SERIAL MONITOR ENGINE ====================
+
+      function updateUsbUI() {
+        if (portMode === 'monitoring') {
+          els.usbDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0';
+          els.usbStatusText.textContent = `Connected (${els.monitorBaudSelect.value})`;
+          els.connectUsbBtnText.textContent = 'Disconnect';
+          els.connectUsbBtn.className = 'px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5';
+        } else if (portMode === 'flashing') {
+          els.usbDot.className = 'w-2 h-2 rounded-full bg-violet-400 animate-pulse shrink-0';
+          els.usbStatusText.textContent = 'Flashing ESP32...';
+          els.connectUsbBtnText.textContent = 'Flashing...';
+          els.connectUsbBtn.disabled = true;
+        } else {
+          els.usbDot.className = 'w-2 h-2 rounded-full bg-zinc-500 shrink-0';
+          els.usbStatusText.textContent = 'No ESP32 Linked';
+          els.connectUsbBtnText.textContent = 'Connect USB';
+          els.connectUsbBtn.disabled = false;
+          els.connectUsbBtn.className = 'px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs sm:text-sm font-semibold transition shadow-md shadow-emerald-500/15 flex items-center gap-1.5';
+        }
+      }
+
+      /** Verify Web Serial API availability & iframe permissions */
+      function checkWebSerialSupport() {
+        const hasSerial = 'serial' in navigator;
+        const inIframe = window.self !== window.top;
+
+        if (!hasSerial) {
+          els.serialWarningBanner.classList.remove('hidden');
+          els.serialWarningTitle.textContent = 'Web Serial API Not Supported in This Browser';
+          els.serialWarningDesc.innerHTML = 'Please open this page in desktop <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or <strong>Opera</strong> to connect your ESP32 over USB.';
+          return false;
+        }
+
+        if (inIframe) {
+          els.serialWarningBanner.classList.remove('hidden');
+          els.serialWarningTitle.textContent = 'Running Inside an Embedded Frame (e.g. Google Sites / Preview)';
+          els.serialWarningDesc.innerHTML = 'Browser security often blocks USB Serial access inside iframes. Open this file directly via GitHub Pages (<code class="bg-zinc-800 px-1 rounded">https://261108.github.io/esp32music/flasher.html</code>) in Chrome or Edge for full USB access.';
+        }
+        return true;
+      }
+
+      /** Request a USB Serial port from the user if not already selected */
+      async function ensureSerialPort() {
+        if (!('serial' in navigator)) {
+          throw new Error('Web Serial API is not available. Use Chrome or Edge on desktop.');
+        }
+        if (serialPort) return serialPort;
+
+        serialPort = await navigator.serial.requestPort();
+        serialPort.addEventListener('disconnect', () => {
+          appendLog('USB device unplugged.', 'error');
+          monitorKeepReading = false;
+          serialPort = null;
+          portMode = 'disconnected';
+          updateUsbUI();
+        });
+        return serialPort;
+      }
+
+      /** Open Serial Monitor and continuously stream logs from ESP32 */
+      async function startSerialMonitor() {
+        const port = await ensureSerialPort();
+        const baudRate = parseInt(els.monitorBaudSelect.value, 10) || 115200;
+
+        if (portMode === 'monitoring') {
+          await stopSerialMonitor(false);
+        }
+
+        // Open port if not already readable
+        if (!port.readable) {
+          await port.open({ baudRate, bufferSize: 8192 });
+        }
+
+        // Ensure ESP32 is not held in reset or bootloader mode
+        try {
+          await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+        } catch (_) {}
+
+        portMode = 'monitoring';
+        monitorKeepReading = true;
+        partialLineBuffer = '';
+        updateUsbUI();
+
+        appendLog(`Serial Monitor connected at ${baudRate} baud. Press the EN button on your ESP32 to view boot logs!`, 'system');
+
+        // Start background UART reader loop
+        readLoopPromise = (async () => {
+          const decoder = new TextDecoder();
+          while (port.readable && monitorKeepReading) {
+            reader = port.readable.getReader();
+            try {
+              while (monitorKeepReading) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                if (value) {
+                  const chunk = decoder.decode(value, { stream: true });
+                  partialLineBuffer += chunk;
+                  const lines = partialLineBuffer.split('\n');
+                  partialLineBuffer = lines.pop() || '';
+                  for (const line of lines) {
+                    appendLog(line);
+                  }
+                }
+              }
+            } catch (err) {
+              if (monitorKeepReading) {
+                appendLog('Serial read error: ' + err.message, 'error');
+              }
+            } finally {
+              try {
+                reader.releaseLock();
+              } catch (_) {}
+              reader = null;
+            }
+          }
+        })();
+      }
+
+      /** Cleanly stop the Serial Monitor and optionally forget the port */
+      async function stopSerialMonitor(forgetPort = false) {
+        monitorKeepReading = false;
+        if (reader) {
+          try {
+            await reader.cancel();
+          } catch (_) {}
+        }
+        if (readLoopPromise) {
+          try {
+            await readLoopPromise;
+          } catch (_) {}
+          readLoopPromise = null;
+        }
+        if (serialPort && (serialPort.readable || serialPort.writable)) {
+          try {
+            await serialPort.close();
+          } catch (_) {}
+        }
+        if (forgetPort) {
+          serialPort = null;
+        }
+        portMode = 'disconnected';
+        updateUsbUI();
+      }
+
+      /** Write a line of text over USB Serial to the ESP32 */
+      async function sendSerialLine(line, echoInLog = true) {
+        if (portMode !== 'monitoring' || !serialPort || !serialPort.writable) {
+          throw new Error('Connect your ESP32 via USB first.');
+        }
+        const writer = serialPort.writable.getWriter();
+        try {
+          const data = new TextEncoder().encode(line + '\n');
+          await writer.write(data);
+          if (echoInLog) {
+            appendLog('>> ' + line, 'tx');
+          }
+        } finally {
+          writer.releaseLock();
+        }
+      }
+
+      /** Trigger a hardware EN (reset) pulse on the ESP32 via USB RTS signal */
+      async function pulseEnReset() {
+        if (portMode !== 'monitoring' || !serialPort) {
+          showToast('Connect your ESP32 via USB first.', 'error');
+          return;
+        }
+        resetDiagnostics();
+        appendLog('Pulsing EN (Hardware Reset)...', 'system');
+        try {
+          await serialPort.setSignals({ dataTerminalReady: false, requestToSend: true });
+          await delay(140);
+          await serialPort.setSignals({ dataTerminalReady: false, requestToSend: false });
+        } catch (err) {
+          showToast('Reset signal failed: ' + err.message + '. Press the physical EN button on your board.', 'error');
+        }
+      }
+
+      /** Push Wi-Fi SSID, Password, Playlist URL, mDNS & Volume directly into ESP32 NVS via Serial */
+      async function pushSettingsOverUsb() {
+        const ssid = els.wifiSsid.value.trim();
+        const pass = els.wifiPass.value;
+        const url = els.playlistUrl.value.trim();
+        const mdns = (els.mdnsName.value.trim() || 'esp32music').replace(/[^a-zA-Z0-9-]/g, '');
+        const vol = parseInt(els.startupVolume.value, 10) || 50;
+
+        if (!ssid) {
+          showToast('Please enter your 2.4 GHz Wi-Fi Name (SSID) first.', 'error');
+          els.wifiSsid.focus();
+          return;
+        }
+
+        if (portMode !== 'monitoring') {
+          try {
+            await startSerialMonitor();
+            await delay(300);
+          } catch (err) {
+            showToast('USB connection failed: ' + err.message, 'error');
+            return;
+          }
+        }
+
+        try {
+          appendLog('Sending device configuration over USB Serial...', 'system');
+          await sendSerialLine('SET_SSID ' + ssid, true);
+          await delay(90);
+          await sendSerialLine('SET_PASS ' + pass, false);
+          appendLog('>> SET_PASS ********', 'tx');
+          await delay(90);
+          if (url) {
+            await sendSerialLine('SET_URL ' + url, true);
+            await delay(90);
+          }
+          await sendSerialLine('SET_MDNS ' + mdns, true);
+          await delay(90);
+          await sendSerialLine('SET_VOL ' + vol, true);
+          await delay(90);
+          resetDiagnostics();
+          await sendSerialLine('SAVE_REBOOT', true);
+          showToast('Settings sent! Watch the Log Panel as your ESP32 reboots.', 'success');
+        } catch (err) {
+          showToast('Failed to send settings: ' + err.message, 'error');
+        }
+      }
+
+      // ==================== DIRECT USB FIRMWARE FLASHER (esptool-js) ====================
+
+      /** Dynamically load esptool-js ESM bundle from CDN */
+      async function loadEsptoolJs() {
+        if (esptoolModuleCache) return esptoolModuleCache;
+        const cdns = [
+          'https://unpkg.com/esptool-js@0.5.4/bundle.js',
+          'https://unpkg.com/esptool-js/bundle.js',
+        ];
+        let lastErr = null;
+        for (const url of cdns) {
+          try {
+            esptoolModuleCache = await import(url);
+            if (esptoolModuleCache && esptoolModuleCache.ESPLoader && esptoolModuleCache.Transport) {
+              return esptoolModuleCache;
+            }
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw new Error('Could not load esptool-js library: ' + (lastErr ? lastErr.message : 'Network error'));
+      }
+
+      /** Flash the loaded .bin firmware straight to the connected ESP32 */
+      async function flashFirmwareToEsp32() {
+        if (!loadedFirmware || !loadedFirmware.bytes || loadedFirmware.bytes.length === 0) {
+          showToast('Please select or fetch a compiled .bin firmware file first.', 'error');
+          return;
+        }
+
+        const offset = parseInt(els.flashOffsetSelect.value, 16);
+        const baudrate = parseInt(els.flashBaudSelect.value, 10) || 460800;
+        const eraseAll = els.eraseAllCheck.checked;
+        const autoPush = els.autoPushConfigCheck.checked && els.wifiSsid.value.trim().length > 0;
+
+        els.flashBtn.disabled = true;
+        els.flashBtnText.textContent = 'Flashing in progress...';
+        els.flashProgressWrap.classList.remove('hidden');
+        els.flashProgressBar.style.width = '0%';
+        els.flashPercentText.textContent = '0%';
+        els.flashPhaseText.textContent = 'Loading esptool-js...';
+
+        let transport = null;
+
+        try {
+          const { ESPLoader, Transport } = await loadEsptoolJs();
+          const port = await ensureSerialPort();
+
+          // Stop Serial Monitor cleanly so esptool-js gets exclusive access to the USB port
+          if (portMode === 'monitoring') {
+            appendLog('Pausing Serial Monitor to enter ESP32 bootloader...', 'flasher');
+            await stopSerialMonitor(false);
+            await delay(150);
+          }
+
+          portMode = 'flashing';
+          updateUsbUI();
+          resetDiagnostics();
+
+          transport = new Transport(port, true);
+
+          // Route esptool-js logs straight into our Log Panel
+          let loaderBuf = '';
+          const terminal = {
+            clean() {},
+            writeLine(data) {
+              appendLog('[FLASH] ' + data, 'flasher');
+            },
+            write(data) {
+              loaderBuf += data;
+              if (loaderBuf.includes('\n')) {
+                const parts = loaderBuf.split('\n');
+                loaderBuf = parts.pop() || '';
+                parts.forEach((p) => {
+                  if (p.trim()) appendLog('[FLASH] ' + p.trim(), 'flasher');
+                });
+              }
+            },
+          };
+
+          els.flashPhaseText.textContent = 'Connecting to ESP32 bootloader...';
+          appendLog(`Connecting to ESP32 at ${baudrate} baud (Hold BOOT if stuck)...`, 'flasher');
+
+          const esploader = new ESPLoader({
+            transport,
+            baudrate,
+            romBaudrate: 115200,
+            terminal,
+            debugLogging: false,
+          });
+
+          const chip = await esploader.main();
+          appendLog(`Detected chip: ${chip}`, 'success');
+
+          els.flashPhaseText.textContent = `Writing ${loadedFirmware.name} at 0x${offset.toString(16)}...`;
+          const binaryData = uint8ArrayToBinaryString(loadedFirmware.bytes);
+
+          await esploader.writeFlash({
+            fileArray: [{ data: binaryData, address: offset }],
+            flashSize: 'keep',
+            flashMode: 'keep',
+            flashFreq: 'keep',
+            eraseAll,
+            compress: true,
+            reportProgress: (_fileIndex, written, total) => {
+              const pct = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
+              els.flashProgressBar.style.width = pct + '%';
+              els.flashPercentText.textContent = pct + '%';
+              els.flashPhaseText.textContent = `Flashing: ${formatBytes(written)} / ${formatBytes(total)}`;
+            },
+          });
+
+          els.flashProgressBar.style.width = '100%';
+          els.flashPercentText.textContent = '100%';
+          els.flashPhaseText.textContent = 'Flash complete! Rebooting ESP32...';
+          appendLog('Firmware flashed & verified successfully!', 'success');
+
+          // Hard reset ESP32 out of bootloader mode into normal application mode
+          await transport.setDTR(false);
+          await transport.setRTS(true);
+          await delay(120);
+          await transport.setRTS(false);
+          await transport.disconnect();
+          transport = null;
+
+          portMode = 'disconnected';
+          updateUsbUI();
+          showToast('ESP32 flashed successfully! Opening Serial Monitor...', 'success');
+
+          // Automatically reopen Serial Monitor to watch the fresh boot log
+          await delay(300);
+          await startSerialMonitor();
+
+          // Optional: Auto-push Wi-Fi & Playlist URL settings over Serial once booted
+          if (autoPush) {
+            appendLog('Waiting 2 seconds for ESP32 boot before sending Wi-Fi & Playlist settings...', 'system');
+            await delay(2000);
+            await pushSettingsOverUsb();
+          }
+        } catch (err) {
+          appendLog('Flashing failed: ' + err.message, 'error');
+          showToast('Flashing failed: ' + err.message, 'error');
+          if (transport) {
+            try {
+              await transport.disconnect();
+            } catch (_) {}
+          }
+          portMode = 'disconnected';
+          updateUsbUI();
+        } finally {
+          els.flashBtn.disabled = false;
+          els.flashBtnText.textContent = 'Flash Firmware to ESP32';
+          setTimeout(() => {
+            els.flashProgressWrap.classList.add('hidden');
+          }, 2500);
+        }
+      }
+
+      // ==================== FIRMWARE .BIN FILE & URL LOADING ====================
+
+      function setLoadedFirmware(name, uint8Array) {
+        loadedFirmware = { name, bytes: uint8Array };
+        els.binFileNameLabel.innerHTML = `<span class="text-emerald-400">${escapeHtml(name)}</span>`;
+        els.binFileMetaLabel.textContent = `Ready to flash • ${formatBytes(uint8Array.length)}`;
+
+        // Smart default offset detection based on filename
+        if (name.toLowerCase().includes('merged') || name.toLowerCase().includes('full')) {
+          els.flashOffsetSelect.value = '0x0';
+        } else {
+          els.flashOffsetSelect.value = '0x10000';
+        }
+        appendLog(`Loaded firmware file "${name}" (${formatBytes(uint8Array.length)}).`, 'system');
+        showToast(`Loaded "${name}"`, 'success');
+      }
+
+      async function handleBinFile(file) {
+        if (!file) return;
+        if (!file.name.toLowerCase().endsWith('.bin')) {
+          showToast('Please choose a compiled .bin firmware file.', 'error');
+          return;
+        }
+        try {
+          const buf = await file.arrayBuffer();
+          setLoadedFirmware(file.name, new Uint8Array(buf));
+        } catch (err) {
+          showToast('Could not read file: ' + err.message, 'error');
+        }
+      }
+
+      async function handleFetchBinUrl() {
+        const url = els.binUrlInput.value.trim();
+        if (!url) {
+          showToast('Paste a direct .bin URL first.', 'error');
+          return;
+        }
+        els.loadBinUrlBtn.disabled = true;
+        els.loadBinUrlBtn.textContent = 'Loading...';
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const buf = await res.arrayBuffer();
+          const name = url.split('/').pop().split('?')[0] || 'firmware.bin';
+          setLoadedFirmware(name, new Uint8Array(buf));
+        } catch (err) {
+          showToast('Fetch failed (check URL & CORS): ' + err.message, 'error');
+        } finally {
+          els.loadBinUrlBtn.disabled = false;
+          els.loadBinUrlBtn.textContent = 'Fetch';
+        }
+      }
+
+      // ==================== GENERATE PROVISIONABLE .INO SKETCH ====================
+
+      /** Escape C++ string literals safely */
+      function cppStr(val) {
+        return String(val || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      }
+
+      /** Build the complete ESP32 Arduino sketch with NVS + USB Serial provisioning */
+      function buildGeneratedSketch() {
+        const ssid = cppStr(els.wifiSsid.value.trim() || 'YOUR_WIFI_NAME');
+        const pass = cppStr(els.wifiPass.value || 'YOUR_WIFI_PASSWORD');
+        const url = cppStr(els.playlistUrl.value.trim() || DEFAULT_PLAYLIST_URL);
+        const mdns = cppStr((els.mdnsName.value.trim() || 'esp32music').replace(/[^a-zA-Z0-9-]/g, ''));
+        const vol = parseInt(els.startupVolume.value, 10) || 50;
+
+        return `#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <vector>
+
+#include "AudioTools.h"
+#include "AudioTools/AudioCodecs/CodecMP3Helix.h"
+#include "AudioTools/Communication/AudioHttp.h"
+
+// Default values (can be updated anytime over USB using ESP32 Web Flasher!)
+const char *DEFAULT_SSID     = "${ssid}";
+const char *DEFAULT_PASS     = "${pass}";
+const char *DEFAULT_PLAYLIST = "${url}";
+const char *DEFAULT_MDNS     = "${mdns}";
+const int   DEFAULT_VOL_PCT  = ${vol};
+
+Preferences prefs;
+String cfgSsid, cfgPass, cfgPlaylistUrl, cfgMdns;
+float currentVolume = 0.5f;
+
+struct Track { String title; String url; };
+std::vector<Track> playlist;
+int currentIndex = -1;
+String nowPlayingTitle = "Stopped";
+bool isPlaying = false;
+bool dacRunning = false;
+unsigned long lastDataMs = 0;
+String serialRxLine = "";
+
+WiFiClient httpClient;
+WiFiClientSecure httpsClient;
+URLStream urlStream;
+AnalogAudioStream out;
+AnalogConfig outCfg;
+VolumeStream volume(out);
+MP3DecoderHelix mp3;
+EncodedAudioStream dec(&volume, &mp3);
+StreamCopy copier(dec, urlStream);
+WebServer server(80);
+
+void loadConfig() {
+  prefs.begin("esp32music", true);
+  cfgSsid        = prefs.getString("ssid", DEFAULT_SSID);
+  cfgPass        = prefs.getString("pass", DEFAULT_PASS);
+  cfgPlaylistUrl = prefs.getString("url",  DEFAULT_PLAYLIST);
+  cfgMdns        = prefs.getString("mdns", DEFAULT_MDNS);
+  int volPct     = prefs.getInt("vol", DEFAULT_VOL_PCT);
+  prefs.end();
+  currentVolume = constrain(volPct, 0, 100) / 100.0f;
+}
+
+void saveConfig() {
+  prefs.begin("esp32music", false);
+  prefs.putString("ssid", cfgSsid);
+  prefs.putString("pass", cfgPass);
+  prefs.putString("url",  cfgPlaylistUrl);
+  prefs.putString("mdns", cfgMdns);
+  prefs.putInt("vol", (int)(currentVolume * 100));
+  prefs.end();
+  Serial.println("CONFIG_SAVED");
+}
+
+void startDac() { if (!dacRunning) { out.begin(outCfg); dacRunning = true; } }
+void stopDac()  { if (dacRunning)  { out.end(); dacRunning = false; } }
+void stopPlayback() { isPlaying = false; urlStream.end(); dec.end(); stopDac(); }
+
+bool playUrl(const String &title, const String &url) {
+  stopPlayback();
+  Serial.printf("Playing: %s (%s)\\n", title.c_str(), url.c_str());
+  if (url.startsWith("https://")) urlStream.setClient(httpsClient);
+  else urlStream.setClient(httpClient);
+
+  startDac();
+  dec.begin();
+  volume.setVolume(currentVolume);
+  if (urlStream.begin(url.c_str(), "audio/mp3")) {
+    copier.begin(dec, urlStream);
+    nowPlayingTitle = title;
+    isPlaying = true;
+    lastDataMs = millis();
+    return true;
+  }
+  Serial.println("Failed to open audio stream.");
+  stopPlayback();
+  return false;
+}
+
+void playTrack(int idx) {
+  if (playlist.empty()) return;
+  if (idx < 0) idx = (int)playlist.size() - 1;
+  if (idx >= (int)playlist.size()) idx = 0;
+  currentIndex = idx;
+  playUrl(playlist[currentIndex].title, playlist[currentIndex].url);
+}
+
+bool fetchPlaylist() {
+  stopPlayback();
+  playlist.clear();
+  currentIndex = -1;
+  if (!cfgPlaylistUrl.startsWith("http")) {
+    Serial.println("No playlist URL configured.");
+    return false;
+  }
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  bool ok = cfgPlaylistUrl.startsWith("https://")
+    ? http.begin(httpsClient, cfgPlaylistUrl)
+    : http.begin(httpClient, cfgPlaylistUrl);
+  if (!ok) { Serial.println("Playlist fetch failed"); return false; }
+
+  int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    Serial.printf("Playlist fetch failed, HTTP code: %d\\n", code);
+    http.end();
+    return false;
+  }
+  String body = http.getString();
+  http.end();
+
+  int start = 0;
+  while (start < (int)body.length()) {
+    int end = body.indexOf('\\n', start);
+    if (end == -1) end = body.length();
+    String line = body.substring(start, end);
+    line.trim();
+    start = end + 1;
+    if (line.length() == 0 || line.startsWith("#")) continue;
+
+    Track t;
+    int sep = line.indexOf('|');
+    if (sep > 0) {
+      t.title = line.substring(0, sep); t.title.trim();
+      t.url   = line.substring(sep + 1); t.url.trim();
+    } else {
+      t.url = line;
+      int slash = line.lastIndexOf('/');
+      t.title = (slash >= 0) ? line.substring(slash + 1) : line;
+    }
+    if (t.url.startsWith("http://") || t.url.startsWith("https://")) playlist.push_back(t);
+  }
+  Serial.printf("Loaded %d tracks from playlist.\\n", (int)playlist.size());
+  return !playlist.empty();
+}
+
+void handleSerialCommand(String cmd) {
+  cmd.trim();
+  if (!cmd.length()) return;
+  if (cmd.startsWith("SET_SSID "))      { cfgSsid = cmd.substring(9); Serial.println("OK SSID"); }
+  else if (cmd.startsWith("SET_PASS ")) { cfgPass = cmd.substring(9); Serial.println("OK PASS"); }
+  else if (cmd.startsWith("SET_URL "))  { cfgPlaylistUrl = cmd.substring(8); Serial.println("OK URL"); }
+  else if (cmd.startsWith("SET_MDNS ")) { cfgMdns = cmd.substring(9); Serial.println("OK MDNS"); }
+  else if (cmd.startsWith("SET_VOL "))  { currentVolume = constrain(cmd.substring(8).toInt(), 0, 100) / 100.0f; volume.setVolume(currentVolume); Serial.println("OK VOL"); }
+  else if (cmd == "SAVE_REBOOT")        { saveConfig(); delay(250); ESP.restart(); }
+  else if (cmd == "NEXT")               { playTrack(currentIndex + 1); }
+  else if (cmd == "PREV")               { playTrack(currentIndex - 1); }
+  else if (cmd == "TOGGLE")             { if (isPlaying) stopPlayback(); else playTrack(max(0, currentIndex)); }
+  else if (cmd == "RELOAD")             { if (fetchPlaylist()) playTrack(0); }
+  else if (cmd == "VOL+")               { currentVolume = min(1.0f, currentVolume + 0.1f); volume.setVolume(currentVolume); Serial.printf("Volume: %d%%\\n", (int)(currentVolume*100)); }
+  else if (cmd == "VOL-")               { currentVolume = max(0.0f, currentVolume - 0.1f); volume.setVolume(currentVolume); Serial.printf("Volume: %d%%\\n", (int)(currentVolume*100)); }
+  else if (cmd == "STATUS")             {
+    Serial.printf("SSID: %s | IP: %s | Tracks: %d | Playing: %s | Vol: %d%%\\n",
+      cfgSsid.c_str(), WiFi.localIP().toString().c_str(), (int)playlist.size(),
+      nowPlayingTitle.c_str(), (int)(currentVolume * 100));
+  }
+}
+
+void setupWebServer() {
+  server.on("/", []() {
+    String h = "<html><body style='font-family:sans-serif;background:#111;color:#eee;padding:20px'><h2>ESP32 Music</h2>";
+    h += "<p>Now Playing: <b>" + nowPlayingTitle + "</b></p>";
+    h += "<p><a href='/prev' style='color:#4ade80'>Prev</a> | <a href='/next' style='color:#4ade80'>Next</a> | <a href='/reload' style='color:#4ade80'>Reload Playlist</a></p></body></html>";
+    server.send(200, "text/html", h);
+  });
+  server.on("/next",   []() { playTrack(currentIndex + 1); server.sendHeader("Location", "/"); server.send(303); });
+  server.on("/prev",   []() { playTrack(currentIndex - 1); server.sendHeader("Location", "/"); server.send(303); });
+  server.on("/reload", []() { if (fetchPlaylist()) playTrack(0); server.sendHeader("Location", "/"); server.send(303); });
+  server.begin();
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  Serial.println("\\n=== ESP32 Music Player Booting ===");
+  Serial.println("READY_FOR_CONFIG");
+  AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
+  loadConfig();
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
+  Serial.printf("Connecting to Wi-Fi: %s", cfgSsid.c_str());
+  unsigned long t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
+    delay(400);
+    Serial.print(".");
+  }
+  Serial.println();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("Connected! Open in browser: http://");
+    Serial.println(WiFi.localIP());
+    if (MDNS.begin(cfgMdns.c_str())) {
+      Serial.printf("Or open: http://%s.local\\n", cfgMdns.c_str());
+    }
+  } else {
+    Serial.println("Wi-Fi failed! Send SET_SSID / SET_PASS / SAVE_REBOOT over USB.");
+  }
+
+  httpsClient.setInsecure();
+  outCfg = out.defaultConfig(TX_MODE);
+  auto vcfg = volume.defaultConfig();
+  vcfg.copyFrom(outCfg);
+  vcfg.volume = currentVolume;
+  volume.begin(vcfg);
+  setupWebServer();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    if (fetchPlaylist()) playTrack(0);
+    else playUrl("Fallback Jazz Radio", "http://stream.srg-ssr.ch/m/rsj/mp3_128");
+  }
+}
+
+void loop() {
+  server.handleClient();
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\\n') { handleSerialCommand(serialRxLine); serialRxLine = ""; }
+    else if (c != '\\r') serialRxLine += c;
+  }
+  if (isPlaying) {
+    size_t bytes = copier.copy();
+    if (bytes > 0) lastDataMs = millis();
+    else if (millis() - lastDataMs > 3000 && !playlist.empty()) playTrack(currentIndex + 1);
+  }
+}
+`;
+      }
+
+      function openSketchModal() {
+        els.sketchCodePreview.textContent = buildGeneratedSketch();
+        els.sketchModal.classList.remove('hidden');
+      }
+
+      // ==================== SETTINGS PERSISTENCE ====================
+
+      function saveFormDraft() {
+        try {
+          const draft = {
+            ssid: els.wifiSsid.value,
+            playlistUrl: els.playlistUrl.value,
+            mdns: els.mdnsName.value,
+            vol: els.startupVolume.value,
+          };
+          localStorage.setItem(STORAGE_CFG_KEY, JSON.stringify(draft));
+        } catch (_) {}
+      }
+
+      function loadFormDraft() {
+        try {
+          const raw = localStorage.getItem(STORAGE_CFG_KEY);
+          if (!raw) return;
+          const draft = JSON.parse(raw);
+          if (draft.ssid) els.wifiSsid.value = draft.ssid;
+          if (draft.playlistUrl) els.playlistUrl.value = draft.playlistUrl;
+          if (draft.mdns) els.mdnsName.value = draft.mdns;
+          if (draft.vol) {
+            els.startupVolume.value = draft.vol;
+            els.startupVolumeLabel.textContent = draft.vol + '%';
+          }
+        } catch (_) {}
+      }
+
+      // ==================== EVENT LISTENERS ====================
+
+      // Connect / Disconnect USB button
+      els.connectUsbBtn.addEventListener('click', async () => {
+        if (portMode === 'monitoring') {
+          await stopSerialMonitor(true);
+          appendLog('Disconnected from USB Serial port.', 'system');
+          showToast('Disconnected from ESP32.', 'info');
+          return;
+        }
+        try {
+          await startSerialMonitor();
+          showToast('ESP32 connected! Click EN on your board to view boot logs.', 'success');
+        } catch (err) {
+          if (err && err.name === 'NotFoundError') return; // User closed browser port picker
+          appendLog('USB Connect error: ' + err.message, 'error');
+          showToast(err.message, 'error');
+        }
+      });
+
+      // Switch Serial Monitor Baud Rate live
+      els.monitorBaudSelect.addEventListener('change', async () => {
+        if (portMode === 'monitoring') {
+          await startSerialMonitor();
+        }
+      });
+
+      // Hardware EN Reset & USB Config Push
+      els.pulseEnBtn.addEventListener('click', pulseEnReset);
+      els.pushConfigUsbBtn.addEventListener('click', pushSettingsOverUsb);
+
+      // Flash Button
+      els.flashBtn.addEventListener('click', flashFirmwareToEsp32);
+
+      // Settings Inputs
+      [els.wifiSsid, els.playlistUrl, els.mdnsName].forEach((input) => {
+        input.addEventListener('input', saveFormDraft);
+      });
+      els.startupVolume.addEventListener('input', () => {
+        els.startupVolumeLabel.textContent = els.startupVolume.value + '%';
+        saveFormDraft();
+      });
+      els.togglePassBtn.addEventListener('click', () => {
+        els.wifiPass.type = els.wifiPass.type === 'password' ? 'text' : 'password';
+      });
+      els.clearFieldsBtn.addEventListener('click', () => {
+        els.wifiSsid.value = '';
+        els.wifiPass.value = '';
+        els.playlistUrl.value = DEFAULT_PLAYLIST_URL;
+        els.mdnsName.value = 'esp32music';
+        els.startupVolume.value = '50';
+        els.startupVolumeLabel.textContent = '50%';
+        saveFormDraft();
+        showToast('Fields reset.', 'info');
+      });
+
+      // Firmware .bin Drag & Drop
+      els.binFileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleBinFile(e.target.files[0]);
+        els.binFileInput.value = '';
+      });
+      ['dragenter', 'dragover'].forEach((evt) => {
+        els.binDropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          els.binDropZone.classList.add('border-emerald-400', 'bg-emerald-500/10');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        els.binDropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          els.binDropZone.classList.remove('border-emerald-400', 'bg-emerald-500/10');
+        });
+      });
+      els.binDropZone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleBinFile(e.dataTransfer.files[0]);
+        }
+      });
+      els.loadBinUrlBtn.addEventListener('click', handleFetchBinUrl);
+
+      // Log Panel Controls
+      els.timestampsCheck.addEventListener('change', () => {
+        const show = els.timestampsCheck.checked;
+        els.logOutput.querySelectorAll('.log-ts').forEach((el) => {
+          el.classList.toggle('hidden', !show);
+        });
+      });
+      els.copyLogBtn.addEventListener('click', () => {
+        if (rawLogLines.length === 0) {
+          showToast('Log is empty.', 'info');
+          return;
+        }
+        copyToClipboard(rawLogLines.join('\n'), 'Copied Serial Log to clipboard!');
+      });
+      els.clearLogBtn.addEventListener('click', () => {
+        els.logOutput.innerHTML = '';
+        rawLogLines = [];
+        resetDiagnostics();
+        appendLog('Log cleared. Press EN on your ESP32 to capture a fresh boot log.', 'system');
+      });
+
+      // Quick Commands & Command Bar
+      document.querySelectorAll('.quick-cmd-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await sendSerialLine(btn.dataset.cmd, true);
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+      els.serialCmdForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const cmd = els.serialCmdInput.value.trim();
+        if (!cmd) return;
+        try {
+          await sendSerialLine(cmd, true);
+          els.serialCmdInput.value = '';
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      // Sketch Modal
+      els.openSketchModalBtn.addEventListener('click', openSketchModal);
+      els.howToGetBinBtn.addEventListener('click', openSketchModal);
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const m = document.getElementById(btn.dataset.closeModal);
+          if (m) m.classList.add('hidden');
+        });
+      });
+      els.sketchModal.addEventListener('click', (e) => {
+        if (e.target === els.sketchModal) els.sketchModal.classList.add('hidden');
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') els.sketchModal.classList.add('hidden');
+      });
+      els.copySketchBtn.addEventListener('click', () => {
+        copyToClipboard(els.sketchCodePreview.textContent, 'Copied .ino firmware code!');
+      });
+      els.downloadSketchBtn.addEventListener('click', () => {
+        const blob = new Blob([els.sketchCodePreview.textContent], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'esp32_music_player.ino';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Downloaded esp32_music_player.ino!', 'success');
+      });
+
+      // ==================== INITIALIZATION ====================
+
+      function init() {
+        checkWebSerialSupport();
+        loadFormDraft();
+        updateUsbUI();
+        resetDiagnostics();
+        appendLog('Welcome to ESP32 Web Flasher & Serial Studio.', 'system');
+        appendLog('1. Plug your ESP32 into your PC via a data USB cable and click "Connect USB".', 'system');
+        appendLog('2. Press your ESP32\'s EN button (or click "Pulse EN") to inspect live boot logs.', 'system');
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
