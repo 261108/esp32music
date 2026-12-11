@@ -329,15 +329,6 @@
         return (b / (1024 * 1024)).toFixed(2) + ' MB';
       }
 
-      function uint8ToBinaryString(u8) {
-        let out = '';
-        const chunk = 0x8000;
-        for (let i = 0; i < u8.length; i += chunk) {
-          out += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
-        }
-        return out;
-      }
-
       function showToast(msg, type = 'info') {
         const div = document.createElement('div');
         const cls = {
@@ -554,7 +545,12 @@
 
       async function loadEsptool() {
         if (esptoolCache) return esptoolCache;
-        const urls = ['https://unpkg.com/esptool-js@0.5.4/bundle.js', 'https://unpkg.com/esptool-js/bundle.js'];
+        // esptool-js v0.7.1 fixes "Invalid head of packet" on boot/crash log text & CH340 baud changes
+        const urls = [
+          'https://unpkg.com/esptool-js@0.7.1/bundle.js',
+          'https://cdn.jsdelivr.net/npm/esptool-js@0.7.1/bundle.js',
+          'https://unpkg.com/esptool-js/bundle.js',
+        ];
         for (const u of urls) {
           try {
             const mod = await import(u);
@@ -564,36 +560,46 @@
             }
           } catch (_) {}
         }
-        throw new Error('Could not load esptool-js library.');
+        throw new Error('Could not load esptool-js v0.7.1 library.');
       }
 
       async function eraseAndFlash() {
-        els.progressWrap.classList.remove('hidden');
-        els.progressBar.style.width = '5%';
-        els.progressPercent.textContent = '5%';
-        els.progressPhase.textContent = 'Downloading latest firmware.merged.bin from GitHub...';
-        els.flashBtnText.textContent = 'Flashing...';
-
         let transport = null;
         try {
-          // 1. Download latest cloud-built firmware.merged.bin
+          // 1. Claim USB port IMMEDIATELY while browser click gesture is active (never call port.forget()!)
+          const port = await ensurePort();
+
+          els.progressWrap.classList.remove('hidden');
+          els.progressBar.style.width = '5%';
+          els.progressPercent.textContent = '5%';
+          els.progressPhase.textContent = 'Downloading latest firmware.merged.bin from GitHub...';
+          els.flashBtnText.textContent = 'Flashing...';
+
+          // 2. Download latest cloud-built firmware.merged.bin
           const res = await fetch(`${CLOUD_BIN_URL}?t=${Date.now()}`, { cache: 'no-store' });
           if (!res.ok) throw new Error(`Could not fetch firmware.merged.bin (HTTP ${res.status})`);
           const fwBytes = new Uint8Array(await res.arrayBuffer());
           appendLog(`Downloaded firmware.merged.bin (${formatBytes(fwBytes.length)})`, 'system');
 
-          // 2. Load esptool-js & claim USB port
-          const { ESPLoader, Transport } = await loadEsptool();
-          const port = await ensurePort();
-          if (portMode === 'monitoring') {
-            await stopMonitor(false);
-            await delay(150);
+          // Safety check: stop before flashing if GitHub still has the old crashing binary
+          const asciiScan = new TextDecoder('latin1').decode(fwBytes);
+          if (asciiScan.includes("No Wi-Fi configured yet! Click 'Push Settings via USB'")) {
+            appendLog('STOPPED: Your GitHub repo still has the OLD crashing firmware.merged.bin!', 'error');
+            appendLog('Click "Rebuild Firmware" -> paste the fixed YAML into GitHub -> wait 2 min for green tick -> flash again.', 'error');
+            showToast('GitHub still has the old crashing firmware! Update workflow YAML first.', 'error');
+            els.workflowPreview.textContent = getFixedWorkflowYaml();
+            els.workflowModal.classList.remove('hidden');
+            return;
           }
 
-          // Reopen cleanly at 115200 first so any leftover UART stream is flushed
-          if (port.readable || port.writable) {
+          // 3. Load esptool-js v0.7.1 & release Serial Monitor cleanly
+          const { ESPLoader, Transport } = await loadEsptool();
+          if (portMode === 'monitoring') {
+            await stopMonitor(false);
+            await delay(250);
+          } else if (port.readable || port.writable) {
             try { await port.close(); } catch (_) {}
-            await delay(100);
+            await delay(250);
           }
 
           portMode = 'flashing';
@@ -601,7 +607,6 @@
           els.detectedIpLink.classList.add('hidden');
           els.detectedIpLink.classList.remove('flex');
 
-          transport = new Transport(port, true);
           let buf = '';
           const terminal = {
             clean() {},
@@ -616,50 +621,45 @@
             },
           };
 
-          els.progressPhase.textContent = 'Entering ESP32 bootloader (hold BOOT if stuck)...';
+          els.progressPhase.textContent = 'Connecting to ESP32 bootloader (hold BOOT if stuck)...';
           els.progressBar.style.width = '15%';
           els.progressPercent.textContent = '15%';
 
-          // Pulse DTR/RTS to nudge CP2102/CH340 boards into ROM download mode cleanly
-          try {
-            await transport.setDTR(false);
-            await transport.setRTS(true);
-            await delay(100);
-            await transport.setDTR(true);
-            await transport.setRTS(false);
-            await delay(100);
-            await transport.setDTR(false);
-          } catch (_) {}
-
+          // Matching baudrate & romBaudrate at 115200 skips risky port reopen on CH340/CP2102 boards
+          const resetModes = ['default_reset', 'no_reset'];
           let chip = null;
           let esploader = null;
+          let lastErr = null;
 
-          // Try fast 460800 baud first, then retry safely at 115200 if packet framing noise occurs
-          for (const targetBaud of [460800, 115200]) {
+          for (const mode of resetModes) {
             try {
+              if (transport) {
+                try { await transport.disconnect(); } catch (_) {}
+                await delay(250);
+              }
+              transport = new Transport(port, false);
               esploader = new ESPLoader({
                 transport,
-                baudrate: targetBaud,
+                baudrate: 115200,
                 romBaudrate: 115200,
                 terminal,
                 debugLogging: false,
               });
-              chip = await esploader.main();
+              chip = await esploader.main(mode);
+              lastErr = null;
               break;
             } catch (err) {
-              const isPacketNoise = /invalid head of packet|serial noise|corrupt/i.test(err.message || '');
-              if (targetBaud === 460800 && isPacketNoise) {
-                appendLog('Packet noise at 460800 baud — retrying safely at 115200 baud...', 'flasher');
-                await delay(250);
-                continue;
+              lastErr = err;
+              if (mode === 'default_reset') {
+                appendLog('Auto-reset sync failed — retrying direct bootloader sync (hold BOOT button if needed)...', 'flasher');
               }
-              throw err;
             }
           }
+          if (lastErr) throw lastErr;
 
           appendLog(`Connected to ${chip}`, 'success');
 
-          // 3. Erase entire flash so no old code or partitions remain
+          // 4. Erase entire flash so no old code or partitions remain
           els.progressPhase.textContent = 'Erasing previous flash memory (~10s)...';
           els.progressBar.style.width = '25%';
           els.progressPercent.textContent = '25%';
@@ -667,10 +667,10 @@
           await esploader.eraseFlash();
           appendLog('Old flash erased cleanly!', 'success');
 
-          // 4. Write merged firmware at 0x0
+          // 5. Write merged firmware at 0x0 (esptool-js v0.7.1 requires Uint8Array directly)
           els.progressPhase.textContent = 'Writing new firmware...';
           await esploader.writeFlash({
-            fileArray: [{ data: uint8ToBinaryString(fwBytes), address: 0x0 }],
+            fileArray: [{ data: fwBytes, address: 0x0 }],
             flashSize: 'keep',
             flashMode: 'keep',
             flashFreq: 'keep',
@@ -689,20 +689,26 @@
           els.progressBar.style.width = '100%';
           els.progressPercent.textContent = '100%';
 
-          // 5. Hard reset into app mode & reopen Serial Monitor
-          await transport.setDTR(false);
-          await transport.setRTS(true);
-          await delay(140);
-          await transport.setRTS(false);
+          // 6. Hard reset into app mode & reopen Serial Monitor
+          try {
+            await esploader.after('hard_reset');
+          } catch (_) {
+            try {
+              await transport.setDTR(false);
+              await transport.setRTS(true);
+              await delay(140);
+              await transport.setRTS(false);
+            } catch (_) {}
+          }
           await transport.disconnect();
           transport = null;
 
           portMode = 'disconnected';
           updateUI();
-          await delay(350);
+          await delay(450);
           await startMonitor();
 
-          // 6. Auto-push Wi-Fi credentials if user filled them in
+          // 7. Auto-push Wi-Fi credentials if user filled them in
           if (els.wifiSsid.value.trim()) {
             appendLog('Waiting 2 seconds for boot before sending Wi-Fi settings...', 'system');
             await delay(2000);
@@ -711,6 +717,7 @@
             showToast('Flashed! Enter your Wi-Fi above and click "Push Wi-Fi Only".', 'success');
           }
         } catch (err) {
+          if (err && err.name === 'NotFoundError') return;
           appendLog('Flash error: ' + err.message, 'error');
           showToast('Flash failed: ' + err.message, 'error');
           if (transport) { try { await transport.disconnect(); } catch (_) {} }
