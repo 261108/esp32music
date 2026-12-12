@@ -44,7 +44,6 @@ jobs:
           #include <vector>
           #include <math.h>
           #include "AudioTools.h"
-          #include "AudioTools/Concurrency.h"
           #include "AudioTools/AudioCodecs/CodecMP3Helix.h"
           #include "AudioTools/Communication/AudioHttp.h"
           #include "BluetoothA2DPSource.h"
@@ -67,18 +66,149 @@ jobs:
           bool audioStarted = false;
           volatile bool btTestTone = false;
           unsigned long lastDataMs = 0;
+          unsigned long lastStatsMs = 0;
           String serialRxLine = "";
 
-          // Non-blocking read (readMaxWait=0) ensures A2DP callback NEVER stalls or triggers watchdog
-          BufferRTOS<uint8_t> pcmBuffer(0, 1, 20, 0);
-          QueueStream<uint8_t> pcmQueue(pcmBuffer);
+          // Lightweight, non-blocking spinlock ring buffer (replaces BufferRTOS/QueueStream to prevent stalls & WDT resets)
+          class PcmRingOutput : public AudioOutput {
+          public:
+            uint8_t *buf = nullptr;
+            size_t capacity = 0;
+            volatile size_t head = 0;
+            volatile size_t tail = 0;
+            volatile uint32_t pullCount = 0;
+            portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+            int channels = 2;
+            int sampleRate = 44100;
+
+            bool allocate(size_t size) {
+              if (buf) free(buf);
+              buf = (uint8_t *)malloc(size);
+              capacity = buf ? size : 0;
+              head = tail = 0;
+              pullCount = 0;
+              return buf != nullptr;
+            }
+
+            size_t write(uint8_t ch) override {
+              return write(&ch, 1);
+            }
+
+            void clear() {
+              portENTER_CRITICAL(&mux);
+              head = tail = 0;
+              portEXIT_CRITICAL(&mux);
+            }
+
+            size_t availableBytes() {
+              portENTER_CRITICAL(&mux);
+              size_t avail = (head >= tail) ? (head - tail) : (capacity - tail + head);
+              portEXIT_CRITICAL(&mux);
+              return avail;
+            }
+
+            size_t freeBytes() {
+              if (capacity <= 1) return 0;
+              return (capacity - 1) - availableBytes();
+            }
+
+            void setAudioInfo(AudioInfo info) override {
+              AudioOutput::setAudioInfo(info);
+              if (info.channels > 0) channels = info.channels;
+              if (info.sample_rate > 0) sampleRate = info.sample_rate;
+              Serial.printf("[AUDIO] Format: %d Hz, %d ch, %d-bit\n", sampleRate, channels, info.bits_per_sample);
+            }
+
+            size_t writeRaw(const uint8_t *src, size_t len) {
+              if (!buf || capacity <= 1 || len == 0) return 0;
+              size_t written = 0;
+              unsigned long startMs = millis();
+              while (written < len) {
+                portENTER_CRITICAL(&mux);
+                size_t avail = (head >= tail) ? (head - tail) : (capacity - tail + head);
+                size_t space = (capacity - 1) - avail;
+                size_t chunk = len - written;
+                if (chunk > space) chunk = space;
+                if (chunk > 0) {
+                  size_t first = capacity - head;
+                  if (first > chunk) first = chunk;
+                  memcpy(buf + head, src + written, first);
+                  if (chunk > first) {
+                    memcpy(buf, src + written + first, chunk - first);
+                  }
+                  head = (head + chunk) % capacity;
+                  written += chunk;
+                }
+                portEXIT_CRITICAL(&mux);
+
+                if (written < len) {
+                  // Yield cleanly so FreeRTOS & Bluetooth tasks never stall or trip watchdog
+                  if (millis() - startMs > 1200) break;
+                  delay(4);
+                }
+              }
+              return written;
+            }
+
+            size_t write(const uint8_t *data, size_t len) override {
+              if (!buf || len == 0) return len;
+              if (channels == 1) {
+                // Mono -> Stereo upmix for Bluetooth A2DP (44.1 kHz, 16-bit Stereo)
+                const int16_t *in = (const int16_t *)data;
+                size_t samples = len / 2;
+                int16_t stereo[128];
+                size_t i = 0;
+                while (i < samples) {
+                  size_t n = samples - i;
+                  if (n > 64) n = 64;
+                  for (size_t k = 0; k < n; k++) {
+                    stereo[k * 2]     = in[i + k];
+                    stereo[k * 2 + 1] = in[i + k];
+                  }
+                  writeRaw((const uint8_t *)stereo, n * 4);
+                  i += n;
+                }
+                return len;
+              }
+              writeRaw(data, len);
+              return len;
+            }
+
+            // Ultra-fast non-blocking read called by Bluetooth A2DP callback (~5 us)
+            size_t readForA2dp(uint8_t *dst, size_t len) {
+              pullCount++;
+              if (!buf || capacity <= 1 || len == 0) {
+                memset(dst, 0, len);
+                return len;
+              }
+              portENTER_CRITICAL(&mux);
+              size_t avail = (head >= tail) ? (head - tail) : (capacity - tail + head);
+              size_t toRead = (len < avail) ? len : avail;
+              if (toRead > 0) {
+                size_t first = capacity - tail;
+                if (first > toRead) first = toRead;
+                memcpy(dst, buf + tail, first);
+                if (toRead > first) {
+                  memcpy(dst + first, buf, toRead - first);
+                }
+                tail = (tail + toRead) % capacity;
+              }
+              portEXIT_CRITICAL(&mux);
+
+              if (toRead < len) {
+                memset(dst + toRead, 0, len - toRead);
+              }
+              return len;
+            }
+          };
+
+          PcmRingOutput ringOut;
           MP3DecoderHelix mp3;
-          EncodedAudioStream dec(&pcmQueue, &mp3);
+          EncodedAudioStream dec(&ringOut, &mp3);
 
           WiFiClient httpClient;
           URLStream urlStream;
           File trackFile;
-          StreamCopy copier;
           BluetoothA2DPSource a2dp;
 
           void loadConfig() {
@@ -146,9 +276,12 @@ jobs:
               Serial.println(btTestTone ? "Test Beep ON (440 Hz)" : "Test Beep OFF");
             }
             else if (cmd == "STATUS")             {
-              Serial.printf("BT Target: %s | BT Connected: %s | Track: %s | Free Heap: %u\n",
+              Serial.printf("BT Target: %s | BT Connected: %s | Pulls: %lu | Buf: %u/%u | Track: %s | Free Heap: %u\n",
                 cfgBtName.length() ? cfgBtName.c_str() : "Auto",
                 (isBtActive && a2dp.is_connected()) ? "YES" : "NO",
+                (unsigned long)ringOut.pullCount,
+                (unsigned)ringOut.availableBytes(),
+                (unsigned)ringOut.capacity,
                 activeTitle.c_str(),
                 (unsigned)ESP.getFreeHeap());
             }
@@ -177,11 +310,26 @@ jobs:
               }
               return len;
             }
-            size_t got = pcmBuffer.readArray(data, len);
-            if (got < (size_t)len) {
-              memset(data + got, 0, len - got);
+            return (int32_t)ringOut.readForA2dp(data, (size_t)len);
+          }
+
+          // Skip ID3v2 header/cover art so MP3 playback starts immediately
+          void skipId3Tag(File &f) {
+            if (f.size() <= 10) return;
+            uint8_t hdr[10];
+            if (f.read(hdr, 10) == 10 && hdr[0] == 'I' && hdr[1] == 'D' && hdr[2] == '3') {
+              uint32_t tagSize = ((uint32_t)(hdr[6] & 0x7F) << 21) |
+                                 ((uint32_t)(hdr[7] & 0x7F) << 14) |
+                                 ((uint32_t)(hdr[8] & 0x7F) << 7)  |
+                                 ((uint32_t)(hdr[9] & 0x7F));
+              uint32_t skipTo = 10 + tagSize;
+              if (skipTo < (uint32_t)f.size()) {
+                f.seek(skipTo);
+                Serial.printf("[MP3] Skipped %u bytes of ID3v2 tag/cover art\n", (unsigned)skipTo);
+                return;
+              }
             }
-            return len;
+            f.seek(0);
           }
 
           // Logs every nearby Bluetooth Classic speaker and connects on case-insensitive partial match
@@ -312,13 +460,15 @@ jobs:
 
           void startBluetoothSource() {
             size_t bufSize = useFlashMode ? (16 * 1024) : (12 * 1024);
-            pcmBuffer.resize(bufSize);
-            pcmQueue.begin(0);
+            if (!ringOut.allocate(bufSize)) {
+              Serial.println("ERROR: Could not allocate PCM ring buffer!");
+            }
 
             Serial.printf("Starting Bluetooth scan (target: %s, free heap: %u)...\n",
               cfgBtName.length() ? cfgBtName.c_str() : "Auto-First",
               (unsigned)ESP.getFreeHeap());
 
+            a2dp.set_reset_ble(true);
             a2dp.set_auto_reconnect(false);
             a2dp.set_ssid_callback(btDeviceFilter);
             a2dp.set_data_callback(get_a2dp_data);
@@ -330,7 +480,7 @@ jobs:
           void setup() {
             Serial.begin(115200);
             delay(250);
-            Serial.println("\n=== ESP32 Bluetooth Music Player Booting ===");
+            Serial.println("\n=== ESP32 Bluetooth Music Player V2 (BT_FW_V2_RINGBUF) ===");
             Serial.println("READY_FOR_CONFIG");
             AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
             loadConfig();
@@ -374,7 +524,7 @@ jobs:
               // HTTPS GitHub MP3 -> Download to flash first, then shut Wi-Fi completely off for clean BT audio
               if (downloadTrackToFlash(activeUrl)) {
                 useFlashMode = true;
-                Serial.println("Shutting Wi-Fi OFF for stutter-free Bluetooth playback...");
+                Serial.println("Shutting Wi-Fi OFF for clean Bluetooth playback...");
                 WiFi.disconnect(true);
                 WiFi.mode(WIFI_OFF);
                 delay(200);
@@ -414,6 +564,7 @@ jobs:
 
             // Start decoding once Bluetooth speaker is paired & connected
             if (!audioStarted) {
+              ringOut.clear();
               if (useFlashMode) {
                 trackFile = LittleFS.open("/track.mp3", FILE_READ);
                 if (!trackFile) {
@@ -421,19 +572,22 @@ jobs:
                   delay(2000);
                   return;
                 }
+                skipId3Tag(trackFile);
                 dec.begin();
-                copier.begin(dec, trackFile);
                 audioStarted = true;
                 lastDataMs = millis();
-                Serial.printf("Playing: %s (Clean Flash -> Bluetooth)\n", activeTitle.c_str());
+                lastStatsMs = millis();
+                Serial.printf("Playing: %s (Clean Flash -> Bluetooth, free heap: %u)\n",
+                  activeTitle.c_str(), (unsigned)ESP.getFreeHeap());
               } else {
-                Serial.printf("Playing: %s (Live HTTP -> Bluetooth)\n", activeTitle.c_str());
+                Serial.printf("Playing: %s (Live HTTP -> Bluetooth, free heap: %u)\n",
+                  activeTitle.c_str(), (unsigned)ESP.getFreeHeap());
                 urlStream.setClient(httpClient);
                 dec.begin();
                 if (urlStream.begin(activeUrl.c_str(), "audio/mp3")) {
-                  copier.begin(dec, urlStream);
                   audioStarted = true;
                   lastDataMs = millis();
+                  lastStatsMs = millis();
                 } else {
                   Serial.println("Failed to open HTTP stream. Retrying in 3s...");
                   dec.end();
@@ -443,26 +597,57 @@ jobs:
               return;
             }
 
-            // Feed decoder only when PCM ring buffer has room for a full MP3 frame (4608 bytes)
-            if (pcmBuffer.availableForWrite() >= 4608) {
-              size_t bytes = copier.copy();
-              if (bytes > 0) {
-                lastDataMs = millis();
-              } else if (useFlashMode) {
-                Serial.println("Track finished! Advancing to next track...");
-                trackFile.close();
-                int nextIdx = (currentIndex + 1) % (int)playlist.size();
-                saveTrackIndex(nextIdx);
-                delay(400);
-                ESP.restart();
-              } else if (millis() - lastDataMs > 8000) {
-                Serial.println("Live stream stalled — reconnecting...");
-                urlStream.end();
-                dec.end();
-                audioStarted = false;
+            // Periodic 5-second health report while playing
+            if (millis() - lastStatsMs > 5000) {
+              lastStatsMs = millis();
+              Serial.printf("[PLAY] %s | BT pulls: %lu | Buf: %u/%u | Heap: %u\n",
+                activeTitle.c_str(),
+                (unsigned long)ringOut.pullCount,
+                (unsigned)ringOut.availableBytes(),
+                (unsigned)ringOut.capacity,
+                (unsigned)ESP.getFreeHeap());
+            }
+
+            // Feed small 256-byte MP3 chunks only when ring buffer has room for a full decoded frame
+            if (ringOut.freeBytes() >= 6144) {
+              uint8_t mp3Chunk[256];
+              if (useFlashMode) {
+                size_t n = trackFile.read(mp3Chunk, sizeof(mp3Chunk));
+                if (n > 0) {
+                  dec.write(mp3Chunk, n);
+                  lastDataMs = millis();
+                } else {
+                  // Wait briefly for buffered audio to finish playing before advancing
+                  if (ringOut.availableBytes() < 512) {
+                    Serial.println("Track finished! Advancing to next track...");
+                    trackFile.close();
+                    dec.end();
+                    int nextIdx = (currentIndex + 1) % (int)playlist.size();
+                    saveTrackIndex(nextIdx);
+                    delay(400);
+                    ESP.restart();
+                  } else {
+                    delay(10);
+                  }
+                }
+              } else {
+                if (urlStream.available() > 0) {
+                  size_t n = urlStream.readBytes(mp3Chunk, sizeof(mp3Chunk));
+                  if (n > 0) {
+                    dec.write(mp3Chunk, n);
+                    lastDataMs = millis();
+                  }
+                } else if (millis() - lastDataMs > 8000) {
+                  Serial.println("Live stream stalled — reconnecting...");
+                  urlStream.end();
+                  dec.end();
+                  audioStarted = false;
+                } else {
+                  delay(5);
+                }
               }
             } else {
-              delay(2);
+              delay(3);
             }
           }
           EOF
