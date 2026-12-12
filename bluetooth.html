@@ -85,10 +85,10 @@
     <!-- HOW WIRELESS MODE WORKS NOTE -->
     <section class="rounded-2xl bg-sky-500/10 border border-sky-500/25 p-4 text-xs text-sky-100/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="space-y-1">
-        <p class="font-semibold text-sky-300">V3 Clean-Boot Bluetooth Firmware + Automatic MAC Reconnect</p>
+        <p class="font-semibold text-sky-300">V4 Full-Song Bluetooth Firmware + Real-Time 44.1 kHz Resampler</p>
         <p class="text-zinc-300 leading-relaxed">
-          &bull; <strong>Stage 1 (Wi-Fi Download):</strong> Downloads your song to flash, then reboots cleanly so Wi-Fi uses <strong>0 bytes of RAM</strong> during playback.<br />
-          &bull; <strong>Stage 2 (Bluetooth Auto-Connect):</strong> Saves your speaker's MAC address on first pair so it reconnects automatically without pairing mode!
+          &bull; <strong>Full-Length Songs:</strong> Uses HTTP Range chunking + larger flash buffer to play <strong>100% of long songs</strong> from 0:00 to the very end.<br />
+          &bull; <strong>Original Sound Quality:</strong> Built-in 44.1 kHz Stereo resampler + automatic MAC reconnect so music never sounds sped up or pitched!
         </p>
       </div>
       <span class="px-3 py-1.5 rounded-xl bg-zinc-950/80 border border-sky-500/30 text-[11px] font-mono text-sky-300 shrink-0 self-start sm:self-center">
@@ -524,8 +524,8 @@
           } else if (line.includes('BT_DISCONNECTED')) {
             setBtBadge('scanning', 'BT Disconnected');
           }
-          if (line.includes('BT_FW_V2_RINGBUF') || line.includes('fixed_queue_new') || line.includes('Could not write result to out')) {
-            appendLog('OLD FIRMWARE DETECTED: Click "Cloud Build Setup" -> update build-bt-firmware.yml on GitHub -> wait for green tick -> flash V3!', 'error');
+          if (line.includes('BT_FW_V2_RINGBUF') || line.includes('BT_FW_V3_CLEANBOOT') || line.includes('fixed_queue_new') || line.includes('Could not write result to out')) {
+            appendLog('OLDER FIRMWARE DETECTED: Click "Cloud Build Setup" -> update build-bt-firmware.yml on GitHub -> wait for green tick -> flash V4 Full-Song!', 'error');
           }
         }
 
@@ -735,12 +735,12 @@
           const fwBytes = new Uint8Array(await res.arrayBuffer());
           appendLog(`Downloaded firmware-bt.merged.bin (${formatBytes(fwBytes.length)})`, 'system');
 
-          // Safety check: stop before flashing if GitHub still has the old V1/V2 binary
+          // Safety check: stop before flashing if GitHub still has an older V1/V2/V3 binary
           const asciiScan = new TextDecoder('latin1').decode(fwBytes);
-          if (!asciiScan.includes('BT_FW_V3_CLEANBOOT')) {
-            appendLog('STOPPED: GitHub still has an older firmware-bt.merged.bin (not V3 Clean-Boot)!', 'error');
+          if (!asciiScan.includes('BT_FW_V4_FULLSONG')) {
+            appendLog('STOPPED: GitHub still has an older firmware-bt.merged.bin (not V4 Full-Song)!', 'error');
             appendLog('1. Click "1. Copy Bluetooth YAML" -> 2. Click "2. Edit Workflow on GitHub" -> paste & commit -> wait ~3 min for green tick -> flash again.', 'error');
-            showToast('Update build-bt-firmware.yml on GitHub first so V3 compiles!', 'error');
+            showToast('Update build-bt-firmware.yml on GitHub first so V4 Full-Song compiles!', 'error');
             els.workflowPreview.textContent = getBluetoothWorkflowYaml();
             els.workflowModal.classList.remove('hidden');
             return;
@@ -812,8 +812,8 @@
 
           appendLog(`Connected to ${chip}`, 'success');
 
-          // 4. Erase entire flash so old AUX firmware & partitions are wiped cleanly
-          els.progressPhase.textContent = 'Erasing old flash memory (~10s)...';
+          // 4. Erase entire flash so previous AUX/old firmware is completely removed
+          els.progressPhase.textContent = 'Erasing previous flash memory (~10s)...';
           els.progressBar.style.width = '25%';
           els.progressPercent.textContent = '25%';
           appendLog('Erasing entire flash memory...', 'flasher');
@@ -821,7 +821,7 @@
           appendLog('Old flash erased cleanly!', 'success');
 
           // 5. Write merged Bluetooth firmware at 0x0
-          els.progressPhase.textContent = 'Writing Bluetooth firmware...';
+          els.progressPhase.textContent = 'Writing Bluetooth V4 Full-Song firmware...';
           await esploader.writeFlash({
             fileArray: [{ data: fwBytes, address: 0x0 }],
             flashSize: 'keep',
@@ -842,7 +842,7 @@
           els.progressBar.style.width = '100%';
           els.progressPercent.textContent = '100%';
 
-          // 6. Hard reset & reopen Serial Monitor
+          // 6. Hard reset into app mode & reopen Serial Monitor
           try {
             await esploader.after('hard_reset');
           } catch (_) {
@@ -861,13 +861,13 @@
           await delay(450);
           await startMonitor();
 
-          // 7. Auto-push Wi-Fi + Bluetooth Speaker Name if filled in
+          // 7. Auto-push Wi-Fi, Speaker Name & Playlist settings
           if (els.wifiSsid.value.trim()) {
-            appendLog('Waiting 2 seconds for boot before sending Wi-Fi & Bluetooth settings...', 'system');
+            appendLog('Waiting 2 seconds for boot before sending Wi-Fi & Bluetooth Speaker settings...', 'system');
             await delay(2000);
             await pushAllSettings();
           } else {
-            showToast('Flashed! Enter Wi-Fi & Speaker Name above, then click "Push Settings Only".', 'success');
+            showToast('Flashed! Enter your Wi-Fi & Speaker Name above and click "Push Settings Only".', 'success');
           }
         } catch (err) {
           if (err && err.name === 'NotFoundError') return;
@@ -882,7 +882,7 @@
         }
       }
 
-      // ==================== GITHUB ACTIONS WORKFLOW YAML (BLUETOOTH A2DP) ====================
+      // ==================== GITHUB ACTIONS WORKFLOW YAML (BLUETOOTH A2DP V4 FULL-SONG) ====================
 
       function getBluetoothWorkflowYaml() {
         const url = (els.playlistUrl.value.trim() || DEFAULT_PLAYLIST_URL).replace(/"/g, '\\"');
@@ -920,7 +920,7 @@ jobs:
           arduino-cli lib install --git-url https://github.com/pschatzmann/arduino-libhelix.git
           arduino-cli lib install --git-url https://github.com/pschatzmann/ESP32-A2DP.git
 
-      - name: Write ESP32 Bluetooth A2DP V3 Clean-Boot Sketch
+      - name: Write ESP32 Bluetooth A2DP V4 Full-Song Sketch
         run: |
           mkdir -p esp32_bt_music
           cat << 'EOF' > esp32_bt_music/esp32_bt_music.ino
@@ -944,6 +944,10 @@ jobs:
           int currentIndex = 0;
           int totalTracks = 1;
           bool playReady = false;
+          uint32_t chunkStartOffset = 0;
+          uint32_t nextByteOffset = 0;
+          uint32_t totalFileBytes = 0;
+          bool hasMoreChunks = false;
 
           struct Track { String title; String url; };
 
@@ -956,7 +960,7 @@ jobs:
           unsigned long lastStatsMs = 0;
           String serialRxLine = "";
 
-          // Lightweight non-blocking spinlock ring buffer for smooth Bluetooth A2DP audio
+          // Spinlock PCM ring buffer with real-time linear resampling to exact 44,100 Hz Stereo
           class PcmRingOutput : public AudioOutput {
           public:
             uint8_t *buf = nullptr;
@@ -967,6 +971,10 @@ jobs:
             portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
             int channels = 2;
             int sampleRate = 44100;
+            double resamplePhase = 0.0;
+            int16_t prevL = 0;
+            int16_t prevR = 0;
+            bool hasPrev = false;
 
             bool allocate(size_t size) {
               if (buf) free(buf);
@@ -974,7 +982,15 @@ jobs:
               capacity = buf ? size : 0;
               head = tail = 0;
               pullCount = 0;
+              resetResampler();
               return buf != nullptr;
+            }
+
+            void resetResampler() {
+              resamplePhase = 0.0;
+              prevL = 0;
+              prevR = 0;
+              hasPrev = false;
             }
 
             size_t write(uint8_t ch) override {
@@ -985,6 +1001,7 @@ jobs:
               portENTER_CRITICAL(&mux);
               head = tail = 0;
               portEXIT_CRITICAL(&mux);
+              resetResampler();
             }
 
             size_t availableBytes() {
@@ -1003,7 +1020,8 @@ jobs:
               AudioOutput::setAudioInfo(info);
               if (info.channels > 0) channels = info.channels;
               if (info.sample_rate > 0) sampleRate = info.sample_rate;
-              Serial.printf("[AUDIO] Format: %d Hz, %d ch, %d-bit\\n", sampleRate, channels, info.bits_per_sample);
+              Serial.printf("[AUDIO] Decoded: %d Hz, %d ch -> A2DP 44100 Hz Stereo%s\\n",
+                sampleRate, channels, (sampleRate != 44100) ? " (auto-resampling!)" : " (native 1:1)");
             }
 
             size_t writeRaw(const uint8_t *src, size_t len) {
@@ -1029,8 +1047,8 @@ jobs:
                 portEXIT_CRITICAL(&mux);
 
                 if (written < len) {
-                  if (millis() - startMs > 1200) break;
-                  delay(4);
+                  if (millis() - startMs > 1500) break;
+                  delay(3);
                 }
               }
               return written;
@@ -1038,24 +1056,63 @@ jobs:
 
             size_t write(const uint8_t *data, size_t len) override {
               if (!buf || len == 0) return len;
-              if (channels == 1) {
-                const int16_t *in = (const int16_t *)data;
-                size_t samples = len / 2;
-                int16_t stereo[128];
-                size_t i = 0;
-                while (i < samples) {
-                  size_t n = samples - i;
-                  if (n > 64) n = 64;
-                  for (size_t k = 0; k < n; k++) {
-                    stereo[k * 2]     = in[i + k];
-                    stereo[k * 2 + 1] = in[i + k];
-                  }
-                  writeRaw((const uint8_t *)stereo, n * 4);
-                  i += n;
-                }
+
+              // Fast zero-overhead path when source is already 44,100 Hz Stereo
+              if (sampleRate == 44100 && channels == 2) {
+                writeRaw(data, len);
                 return len;
               }
-              writeRaw(data, len);
+
+              // Real-time mono-to-stereo & linear resampling to exact 44,100 Hz so pitch/speed never shift
+              const int16_t *in = (const int16_t *)data;
+              int ch = (channels == 1) ? 1 : 2;
+              size_t inFrames = len / (2 * ch);
+              double step = (sampleRate > 0) ? ((double)sampleRate / 44100.0) : 1.0;
+
+              int16_t outBatch[128]; // 64 stereo frames per batch
+              size_t outCount = 0;
+
+              for (size_t i = 0; i < inFrames; i++) {
+                int16_t curL = (ch == 1) ? in[i] : in[i * 2];
+                int16_t curR = (ch == 1) ? in[i] : in[i * 2 + 1];
+
+                if (!hasPrev) {
+                  prevL = curL;
+                  prevR = curR;
+                  hasPrev = true;
+                }
+
+                if (sampleRate == 44100) {
+                  outBatch[outCount * 2]     = curL;
+                  outBatch[outCount * 2 + 1] = curR;
+                  outCount++;
+                } else {
+                  while (resamplePhase < 1.0) {
+                    float f = (float)resamplePhase;
+                    outBatch[outCount * 2]     = (int16_t)(prevL + (curL - prevL) * f);
+                    outBatch[outCount * 2 + 1] = (int16_t)(prevR + (curR - prevR) * f);
+                    outCount++;
+                    resamplePhase += step;
+                    if (outCount >= 64) {
+                      writeRaw((const uint8_t *)outBatch, outCount * 4);
+                      outCount = 0;
+                    }
+                  }
+                  resamplePhase -= 1.0;
+                }
+
+                prevL = curL;
+                prevR = curR;
+
+                if (outCount >= 64) {
+                  writeRaw((const uint8_t *)outBatch, outCount * 4);
+                  outCount = 0;
+                }
+              }
+
+              if (outCount > 0) {
+                writeRaw((const uint8_t *)outBatch, outCount * 4);
+              }
               return len;
             }
 
@@ -1103,16 +1160,20 @@ jobs:
 
           void loadConfig() {
             prefs.begin("esp32bt", true);
-            cfgSsid        = prefs.getString("ssid",  "");
-            cfgPass        = prefs.getString("pass",  "");
-            cfgBtName      = prefs.getString("bt",    "");
-            cfgBtMac       = prefs.getString("mac",   "");
-            cfgPlaylistUrl = prefs.getString("url",   DEFAULT_PLAYLIST);
-            activeTitle    = prefs.getString("title", "Saved Track");
-            cfgVolPct      = constrain(prefs.getInt("vol", 70), 10, 100);
-            currentIndex   = prefs.getInt("idx",   0);
-            totalTracks    = max(1, prefs.getInt("count", 1));
-            playReady      = prefs.getBool("ready", false);
+            cfgSsid          = prefs.getString("ssid",  "");
+            cfgPass          = prefs.getString("pass",  "");
+            cfgBtName        = prefs.getString("bt",    "");
+            cfgBtMac         = prefs.getString("mac",   "");
+            cfgPlaylistUrl   = prefs.getString("url",   DEFAULT_PLAYLIST);
+            activeTitle      = prefs.getString("title", "Saved Track");
+            cfgVolPct        = constrain((int)prefs.getInt("vol", 70), 10, 100);
+            currentIndex     = (int)prefs.getInt("idx",   0);
+            totalTracks      = max(1, (int)prefs.getInt("count", 1));
+            playReady        = prefs.getBool("ready", false);
+            chunkStartOffset = prefs.getUInt("off",     0);
+            nextByteOffset   = prefs.getUInt("nextoff", 0);
+            totalFileBytes   = prefs.getUInt("totb",    0);
+            hasMoreChunks    = prefs.getBool("more",    false);
             prefs.end();
           }
 
@@ -1127,17 +1188,28 @@ jobs:
             prefs.putInt("vol",      cfgVolPct);
             prefs.putInt("idx",      currentIndex);
             prefs.putInt("count",    totalTracks);
-            if (resetPlayReady) prefs.putBool("ready", false);
+            if (resetPlayReady) {
+              prefs.putBool("ready",   false);
+              prefs.putUInt("off",     0);
+              prefs.putUInt("nextoff", 0);
+              prefs.putUInt("totb",    0);
+              prefs.putBool("more",    false);
+            }
             prefs.end();
             Serial.println("CONFIG_SAVED");
           }
 
-          void setDownloadState(bool ready, int idx, int count, const String &title) {
+          void setDownloadState(bool ready, int idx, int count, const String &title,
+                                uint32_t startOff, uint32_t nextOff, uint32_t totalB, bool more) {
             prefs.begin("esp32bt", false);
             prefs.putBool("ready",   ready);
             prefs.putInt("idx",      idx);
             prefs.putInt("count",    max(1, count));
             prefs.putString("title", title);
+            prefs.putUInt("off",     startOff);
+            prefs.putUInt("nextoff", nextOff);
+            prefs.putUInt("totb",    totalB);
+            prefs.putBool("more",    more);
             prefs.end();
           }
 
@@ -1161,28 +1233,28 @@ jobs:
             }
             else if (cmd.startsWith("SET_URL "))  { cfgPlaylistUrl = cmd.substring(8); Serial.println("OK URL"); }
             else if (cmd.startsWith("SET_VOL "))  {
-              cfgVolPct = constrain(cmd.substring(8).toInt(), 10, 100);
+              cfgVolPct = constrain((int)cmd.substring(8).toInt(), 10, 100);
               if (isBtActive) a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
               Serial.printf("OK VOL (%d%%)\\n", cfgVolPct);
             }
             else if (cmd == "SAVE_REBOOT")        { saveConfig(true); delay(250); ESP.restart(); }
             else if (cmd == "RELOAD")             {
-              Serial.println("Reloading playlist from GitHub...");
-              setDownloadState(false, 0, totalTracks, activeTitle);
+              Serial.println("Reloading playlist from GitHub (starting from 0:00)...");
+              setDownloadState(false, 0, totalTracks, activeTitle, 0, 0, 0, false);
               delay(200);
               ESP.restart();
             }
             else if (cmd == "NEXT")               {
               int n = (currentIndex + 1) % max(1, totalTracks);
               Serial.printf("Fetching next track (%d/%d)...\\n", n + 1, max(1, totalTracks));
-              setDownloadState(false, n, totalTracks, activeTitle);
+              setDownloadState(false, n, totalTracks, activeTitle, 0, 0, 0, false);
               delay(200);
               ESP.restart();
             }
             else if (cmd == "PREV")               {
               int p = (currentIndex - 1 + max(1, totalTracks)) % max(1, totalTracks);
               Serial.printf("Fetching previous track (%d/%d)...\\n", p + 1, max(1, totalTracks));
-              setDownloadState(false, p, totalTracks, activeTitle);
+              setDownloadState(false, p, totalTracks, activeTitle, 0, 0, 0, false);
               delay(200);
               ESP.restart();
             }
@@ -1200,16 +1272,14 @@ jobs:
               Serial.println(btTestTone ? "Test Beep ON (440 Hz)" : "Test Beep OFF");
             }
             else if (cmd == "STATUS")             {
-              Serial.printf("Target: %s | MAC: %s | BT: %s | Pulls: %lu | Buf: %u/%u | Track: %s (%d/%d) | Free Heap: %u\\n",
+              Serial.printf("Target: %s | MAC: %s | BT: %s | Part: %u-%u/%u KB | Pulls: %lu | Heap: %u\\n",
                 cfgBtName.length() ? cfgBtName.c_str() : "Auto",
                 cfgBtMac.length() ? cfgBtMac.c_str() : "Not saved yet",
                 (isBtActive && a2dp.is_connected()) ? "CONNECTED" : "SCANNING",
+                (unsigned)(chunkStartOffset / 1024),
+                (unsigned)(nextByteOffset / 1024),
+                (unsigned)(totalFileBytes / 1024),
                 (unsigned long)ringOut.pullCount,
-                (unsigned)ringOut.availableBytes(),
-                (unsigned)ringOut.capacity,
-                activeTitle.c_str(),
-                currentIndex + 1,
-                totalTracks,
                 (unsigned)ESP.getFreeHeap());
             }
           }
@@ -1250,7 +1320,7 @@ jobs:
               uint32_t skipTo = 10 + tagSize;
               if (skipTo < (uint32_t)f.size()) {
                 f.seek(skipTo);
-                Serial.printf("[MP3] Skipped %u bytes of ID3v2 tag/cover art\\n", (unsigned)skipTo);
+                Serial.printf("[MP3] Skipped %u bytes of ID3v2 tag\\n", (unsigned)skipTo);
                 return;
               }
             }
@@ -1332,36 +1402,65 @@ jobs:
             return !list.empty();
           }
 
-          bool downloadTrackToFlash(const String &url) {
+          // Downloads a full flash-sized chunk using HTTP Range so songs of ANY length play completely
+          bool downloadTrackChunk(const String &url, uint32_t startOff,
+                                  uint32_t &outNextOff, uint32_t &outTotalBytes, bool &outMore) {
             if (!LittleFS.begin(true)) {
               Serial.println("LittleFS mount failed!");
               return false;
             }
-            size_t maxBytes = (LittleFS.totalBytes() > 120000) ? (LittleFS.totalBytes() - 70000) : 750000;
-            Serial.printf("Downloading MP3 to flash (max %u KB)...\\n", (unsigned)(maxBytes / 1024));
+            if (LittleFS.exists("/track.mp3")) LittleFS.remove("/track.mp3");
+
+            size_t fsTotal = LittleFS.totalBytes();
+            size_t maxBytes = (fsTotal > 120000) ? (fsTotal - 65536) : 750000;
+            uint32_t endOff = startOff + (uint32_t)maxBytes - 1;
+            Serial.printf("Downloading chunk bytes=%u-%u (flash capacity: %u KB)...\\n",
+              (unsigned)startOff, (unsigned)endOff, (unsigned)(maxBytes / 1024));
 
             WiFiClient plain;
             WiFiClientSecure tls;
             tls.setInsecure();
             HTTPClient http;
             http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+            const char *headerKeys[] = {"Content-Range", "Content-Length"};
+            http.collectHeaders(headerKeys, 2);
+
             bool ok = url.startsWith("https://") ? http.begin(tls, url) : http.begin(plain, url);
             if (!ok) return false;
 
+            http.addHeader("Range", "bytes=" + String(startOff) + "-" + String(endOff));
             int code = http.GET();
-            if (code != HTTP_CODE_OK) {
+
+            // If offset exceeded file length (416), wrap cleanly back to 0
+            if (code == 416 && startOff > 0) {
+              http.end();
+              return downloadTrackChunk(url, 0, outNextOff, outTotalBytes, outMore);
+            }
+            if (code != HTTP_CODE_OK && code != HTTP_CODE_PARTIAL_CONTENT) {
               Serial.printf("MP3 download failed, HTTP code: %d\\n", code);
               http.end();
               return false;
+            }
+
+            // Parse total song size from Content-Range: bytes START-END/TOTAL
+            uint32_t serverTotal = 0;
+            if (code == HTTP_CODE_PARTIAL_CONTENT) {
+              String cr = http.header("Content-Range");
+              int slash = cr.indexOf('/');
+              if (slash > 0) {
+                String totStr = cr.substring(slash + 1);
+                totStr.trim();
+                if (totStr != "*") serverTotal = (uint32_t)strtoul(totStr.c_str(), nullptr, 10);
+              }
             }
 
             File f = LittleFS.open("/track.mp3", FILE_WRITE);
             if (!f) { http.end(); return false; }
 
             WiFiClient *stream = http.getStreamPtr();
-            uint8_t buf[1024];
+            uint8_t buf[2048];
             size_t written = 0;
-            size_t nextReport = 100 * 1024;
+            size_t nextReport = 200 * 1024;
             int remaining = http.getSize();
             unsigned long lastRx = millis();
 
@@ -1379,24 +1478,42 @@ jobs:
                   lastRx = millis();
                   if (written >= nextReport) {
                     Serial.printf("Downloaded %u KB...\\n", (unsigned)(written / 1024));
-                    nextReport += 100 * 1024;
+                    nextReport += 200 * 1024;
                   }
                 }
               } else {
-                if (millis() - lastRx > 6000) break;
-                delay(5);
+                if (remaining == 0 || millis() - lastRx > 6000) break;
+                delay(4);
               }
             }
 
             f.close();
             http.end();
-            Serial.printf("Saved %u KB to flash!\\n", (unsigned)(written / 1024));
+
+            if (code == HTTP_CODE_PARTIAL_CONTENT && serverTotal > 0) {
+              outNextOff = startOff + (uint32_t)written;
+              outTotalBytes = serverTotal;
+              outMore = (outNextOff < serverTotal) && (written > 4096);
+              int pct = (int)min(100UL, (unsigned long)((outNextOff * 100ULL) / serverTotal));
+              Serial.printf("Saved %u KB! Song progress: %u / %u KB (%d%%)%s\\n",
+                (unsigned)(written / 1024),
+                (unsigned)(outNextOff / 1024),
+                (unsigned)(serverTotal / 1024),
+                pct,
+                outMore ? " [More parts will auto-continue]" : " [Final part]");
+            } else {
+              outNextOff = (uint32_t)written;
+              outTotalBytes = (uint32_t)written;
+              outMore = false;
+              Serial.printf("Saved %u KB (full stream/file)!\\n", (unsigned)(written / 1024));
+            }
             return written > 4096;
           }
 
           // STAGE 1: Wi-Fi Download Boot (Zero Bluetooth RAM used)
           void runWifiDownloadStage() {
-            Serial.printf("[STAGE 1] Wi-Fi Download Mode (free heap: %u)\\n", (unsigned)ESP.getFreeHeap());
+            Serial.printf("[STAGE 1] Wi-Fi Download Mode (offset: %u KB, free heap: %u)\\n",
+              (unsigned)(chunkStartOffset / 1024), (unsigned)ESP.getFreeHeap());
             WiFi.mode(WIFI_STA);
             WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
             Serial.printf("Connecting to Wi-Fi: %s", cfgSsid.c_str());
@@ -1423,15 +1540,20 @@ jobs:
               list.push_back(fb);
             }
 
-            if (currentIndex < 0 || currentIndex >= (int)list.size()) currentIndex = 0;
+            if (currentIndex < 0 || currentIndex >= (int)list.size()) {
+              currentIndex = 0;
+              chunkStartOffset = 0;
+            }
             String title = list[currentIndex].title;
             String url   = list[currentIndex].url;
             Serial.printf("Selected Track %d/%d: %s\\n", currentIndex + 1, (int)list.size(), title.c_str());
 
-            if (downloadTrackToFlash(url)) {
-              setDownloadState(true, currentIndex, (int)list.size(), title);
-              Serial.println("Track ready! Rebooting into Clean Bluetooth Mode (0 KB Wi-Fi RAM)...");
-              delay(300);
+            uint32_t nextOff = 0, totB = 0;
+            bool more = false;
+            if (downloadTrackChunk(url, chunkStartOffset, nextOff, totB, more)) {
+              setDownloadState(true, currentIndex, (int)list.size(), title, chunkStartOffset, nextOff, totB, more);
+              Serial.println("Chunk ready! Rebooting into Pure Bluetooth Mode...");
+              delay(250);
               ESP.restart();
             } else {
               Serial.println("Download failed! Check your playlist.txt URL or click 'RELOAD PLAYLIST'.");
@@ -1440,10 +1562,10 @@ jobs:
 
           // STAGE 2: Pure Bluetooth Playback Boot (Wi-Fi NEVER started -> ~120 KB free heap!)
           void runCleanBluetoothStage() {
-            Serial.printf("[STAGE 2] Pure Bluetooth Mode — Wi-Fi NEVER started! (free heap: %u)\\n", (unsigned)ESP.getFreeHeap());
+            Serial.printf("[STAGE 2] Pure Bluetooth Mode — Wi-Fi OFF (free heap: %u)\\n", (unsigned)ESP.getFreeHeap());
 
-            if (!ringOut.allocate(16 * 1024)) {
-              Serial.println("ERROR: Could not allocate PCM ring buffer!");
+            if (!ringOut.allocate(20 * 1024)) {
+              ringOut.allocate(16 * 1024);
             }
 
             a2dp.set_local_name("ESP32 Music");
@@ -1470,7 +1592,7 @@ jobs:
           void setup() {
             Serial.begin(115200);
             delay(250);
-            Serial.println("\\n=== ESP32 Bluetooth Music Player V3 (BT_FW_V3_CLEANBOOT) ===");
+            Serial.println("\\n=== ESP32 Bluetooth Music Player V4 (BT_FW_V4_FULLSONG) ===");
             Serial.println("READY_FOR_CONFIG");
             AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
             loadConfig();
@@ -1480,13 +1602,12 @@ jobs:
               return;
             }
 
-            // If a downloaded track is already ready in flash, jump straight to Pure Bluetooth Mode!
             if (playReady && LittleFS.begin(false) && LittleFS.exists("/track.mp3")) {
               File check = LittleFS.open("/track.mp3", FILE_READ);
               size_t sz = check ? check.size() : 0;
               if (check) check.close();
               if (sz > 4096) {
-                Serial.printf("Found cached track in flash (%u KB): %s\\n", (unsigned)(sz / 1024), activeTitle.c_str());
+                Serial.printf("Found cached audio part (%u KB): %s\\n", (unsigned)(sz / 1024), activeTitle.c_str());
                 runCleanBluetoothStage();
                 return;
               }
@@ -1498,7 +1619,6 @@ jobs:
           void loop() {
             pollSerial();
 
-            // Persist newly discovered speaker MAC safely outside BT callback
             if (pendingSaveMac) {
               pendingSaveMac = false;
               String newMac = String(pendingMacStr);
@@ -1527,56 +1647,69 @@ jobs:
               return;
             }
 
-            // Start MP3 decoder once speaker is connected
             if (!audioStarted) {
               ringOut.clear();
               trackFile = LittleFS.open("/track.mp3", FILE_READ);
               if (!trackFile) {
                 Serial.println("Failed to open /track.mp3 — redownloading...");
-                setDownloadState(false, currentIndex, totalTracks, activeTitle);
-                delay(500);
+                setDownloadState(false, currentIndex, totalTracks, activeTitle, 0, 0, 0, false);
+                delay(400);
                 ESP.restart();
                 return;
               }
-              skipId3Tag(trackFile);
+              if (chunkStartOffset == 0) {
+                skipId3Tag(trackFile);
+              }
               dec.begin();
               audioStarted = true;
               lastStatsMs = millis();
-              Serial.printf("Playing: %s (Pure BT Mode, free heap: %u)\\n",
-                activeTitle.c_str(), (unsigned)ESP.getFreeHeap());
+              Serial.printf("Playing: %s (Part %u-%u/%u KB, free heap: %u)\\n",
+                activeTitle.c_str(),
+                (unsigned)(chunkStartOffset / 1024),
+                (unsigned)(nextByteOffset / 1024),
+                (unsigned)(totalFileBytes / 1024),
+                (unsigned)ESP.getFreeHeap());
               return;
             }
 
-            // Live playback telemetry every 5 seconds
             if (millis() - lastStatsMs > 5000) {
               lastStatsMs = millis();
-              Serial.printf("[PLAY] %s | BT pulls: %lu | Buf: %u/%u | Heap: %u\\n",
+              Serial.printf("[PLAY] %s | Pos: %u/%u KB | BT pulls: %lu | Heap: %u\\n",
                 activeTitle.c_str(),
+                (unsigned)(trackFile.position() / 1024),
+                (unsigned)(trackFile.size() / 1024),
                 (unsigned long)ringOut.pullCount,
-                (unsigned)ringOut.availableBytes(),
-                (unsigned)ringOut.capacity,
                 (unsigned)ESP.getFreeHeap());
             }
 
-            // Feed small 256-byte MP3 chunks only when ring buffer has comfortable room
-            if (ringOut.freeBytes() >= 6144) {
+            // Keep generous headroom in ring buffer so MP3 frames & resampling never block
+            if (ringOut.freeBytes() >= 8192) {
               uint8_t mp3Chunk[256];
               size_t n = trackFile.read(mp3Chunk, sizeof(mp3Chunk));
               if (n > 0) {
                 dec.write(mp3Chunk, n);
               } else if (ringOut.availableBytes() < 512) {
-                if (totalTracks <= 1) {
-                  // Seamless repeat on single-track playlist without disconnecting Bluetooth!
-                  Serial.println("Track finished — replaying seamlessly!");
+                if (hasMoreChunks) {
+                  // Automatically download the next part of the same song and keep playing!
+                  Serial.printf("Part finished — fetching next part of %s from %u KB...\\n",
+                    activeTitle.c_str(), (unsigned)(nextByteOffset / 1024));
+                  trackFile.close();
+                  dec.end();
+                  setDownloadState(false, currentIndex, totalTracks, activeTitle, nextByteOffset, nextByteOffset, totalFileBytes, true);
+                  delay(250);
+                  ESP.restart();
+                } else if (totalTracks <= 1 && chunkStartOffset == 0) {
+                  // Entire song fit in one flash buffer -> seamless repeat without disconnecting BT!
+                  Serial.println("Song finished — replaying seamlessly!");
                   trackFile.seek(0);
                   skipId3Tag(trackFile);
                 } else {
-                  Serial.println("Track finished! Fetching next track...");
+                  Serial.println("Full song finished! Fetching next track...");
                   trackFile.close();
                   dec.end();
-                  int nextIdx = (currentIndex + 1) % totalTracks;
-                  setDownloadState(false, nextIdx, totalTracks, activeTitle);
-                  delay(300);
+                  int nextIdx = (currentIndex + 1) % max(1, totalTracks);
+                  setDownloadState(false, nextIdx, totalTracks, activeTitle, 0, 0, 0, false);
+                  delay(250);
                   ESP.restart();
                 }
               } else {
@@ -1590,7 +1723,12 @@ jobs:
 
       - name: Compile Merged ESP32 Bluetooth Firmware
         run: |
-          arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app --output-dir build esp32_bt_music
+          if arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=no_ota --output-dir build esp32_bt_music; then
+            echo "Compiled with no_ota (2 MB LittleFS = ~2 min per chunk at 128 kbps!)"
+          else
+            echo "App exceeded 2 MB; falling back to huge_app (896 KB LittleFS with multi-part HTTP Range)"
+            arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app --output-dir build esp32_bt_music
+          fi
           cp build/*.merged.bin firmware-bt.merged.bin
 
       - name: Commit firmware-bt.merged.bin to repo
@@ -1598,7 +1736,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add firmware-bt.merged.bin
-          git diff --staged --quiet || git commit -m "Build ESP32 Bluetooth V3 firmware-bt.merged.bin"
+          git diff --staged --quiet || git commit -m "Build ESP32 Bluetooth V4 Full-Song firmware-bt.merged.bin"
           git push
 `;
       }
