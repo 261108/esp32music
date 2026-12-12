@@ -62,7 +62,7 @@ jobs:
           String activeTitle = "None";
           String activeUrl = "";
           bool useFlashMode = false;
-          bool btStarted = false;
+          bool isBtActive = false;
           bool wasBtConnected = false;
           bool audioStarted = false;
           volatile bool btTestTone = false;
@@ -123,7 +123,7 @@ jobs:
             else if (cmd.startsWith("SET_URL "))  { cfgPlaylistUrl = cmd.substring(8); Serial.println("OK URL"); }
             else if (cmd.startsWith("SET_VOL "))  {
               cfgVolPct = constrain(cmd.substring(8).toInt(), 10, 100);
-              if (btStarted) a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
+              if (isBtActive) a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
               Serial.printf("OK VOL (%d%%)\n", cfgVolPct);
             }
             else if (cmd == "SAVE_REBOOT")        { saveConfig(); delay(250); ESP.restart(); }
@@ -148,7 +148,7 @@ jobs:
             else if (cmd == "STATUS")             {
               Serial.printf("BT Target: %s | BT Connected: %s | Track: %s | Free Heap: %u\n",
                 cfgBtName.length() ? cfgBtName.c_str() : "Auto",
-                (btStarted && a2dp.is_connected()) ? "YES" : "NO",
+                (isBtActive && a2dp.is_connected()) ? "YES" : "NO",
                 activeTitle.c_str(),
                 (unsigned)ESP.getFreeHeap());
             }
@@ -324,7 +324,7 @@ jobs:
             a2dp.set_data_callback(get_a2dp_data);
             a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
             a2dp.start();
-            btStarted = true;
+            isBtActive = true;
           }
 
           void setup() {
@@ -396,7 +396,7 @@ jobs:
 
           void loop() {
             pollSerial();
-            if (!btStarted) { delay(10); return; }
+            if (!isBtActive) { delay(10); return; }
 
             bool connected = a2dp.is_connected();
             if (connected && !wasBtConnected) {
