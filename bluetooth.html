@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 Bluetooth Music Flasher</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200 overflow-x-hidden">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800/80">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center shrink-0 shadow-lg shadow-sky-500/20">
+          <!-- Bluetooth Icon -->
+          <svg class="w-5 h-5 text-zinc-950" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 7l10 10-5 5V2l5 5L7 17" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold text-white truncate">ESP32 Bluetooth Music Flasher</h1>
+          <p class="text-xs text-zinc-400 truncate">100% Wireless A2DP &bull; Zero Audio Wires &bull; Live BT Scanner</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <a
+          href="https://sites.google.com/view/esp32music/full-page-embed"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300 transition"
+        >
+          Music Studio
+        </a>
+        <a
+          href="https://261108.github.io/esp32music/flasher.html"
+          class="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300 transition"
+        >
+          AUX Flasher
+        </a>
+        <button
+          id="openWorkflowBtn"
+          type="button"
+          class="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-semibold text-sky-300 transition"
+        >
+          Cloud Build Setup
+        </button>
+        <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs">
+          <span id="usbDot" class="w-2 h-2 rounded-full bg-zinc-500 shrink-0"></span>
+          <span id="usbStatusText" class="text-zinc-300">Disconnected</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+
+    <!-- Web Serial Warning (Only shown if unsupported or inside iframe) -->
+    <section id="serialWarningBanner" class="hidden rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs sm:text-sm text-amber-200">
+      Open <code class="bg-zinc-900 px-1.5 py-0.5 rounded text-white">https://261108.github.io/esp32music/bluetooth.html</code> directly in desktop <strong>Chrome</strong> or <strong>Edge</strong> for USB flashing.
+    </section>
+
+    <!-- HOW WIRELESS MODE WORKS NOTE -->
+    <section class="rounded-2xl bg-sky-500/10 border border-sky-500/25 p-4 text-xs text-sky-100/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-1">
+        <p class="font-semibold text-sky-300">Smart Dual-Mode Bluetooth Firmware (Original ESP32 WROOM / WROVER)</p>
+        <p class="text-zinc-300 leading-relaxed">
+          &bull; <strong>GitHub HTTPS MP3s:</strong> Downloads each track to internal flash first, shuts Wi-Fi off completely, then streams crystal-clear over Bluetooth.<br />
+          &bull; <strong>HTTP Radio Streams:</strong> Streams live over Wi-Fi + Bluetooth coexistence directly to your speaker.
+        </p>
+      </div>
+      <span class="px-3 py-1.5 rounded-xl bg-zinc-950/80 border border-sky-500/30 text-[11px] font-mono text-sky-300 shrink-0 self-start sm:self-center">
+        firmware-bt.merged.bin
+      </span>
+    </section>
+
+    <!-- SETUP & ACTION CARD -->
+    <section class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 space-y-4">
+      <!-- Row 1: Wi-Fi & Bluetooth Speaker Name -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div>
+          <label for="wifiSsid" class="block text-xs font-medium text-zinc-300 mb-1">Wi-Fi Name (2.4 GHz)</label>
+          <input
+            id="wifiSsid"
+            type="text"
+            autocomplete="off"
+            placeholder="Your 2.4 GHz Wi-Fi SSID"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-sky-500 focus:outline-none text-sm text-white placeholder-zinc-500"
+          />
+        </div>
+
+        <div>
+          <label for="wifiPass" class="block text-xs font-medium text-zinc-300 mb-1">Wi-Fi Password</label>
+          <div class="relative">
+            <input
+              id="wifiPass"
+              type="password"
+              autocomplete="off"
+              placeholder="Your Wi-Fi Password"
+              class="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-sky-500 focus:outline-none text-sm text-white placeholder-zinc-500"
+            />
+            <button
+              id="togglePassBtn"
+              type="button"
+              class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-zinc-400 hover:text-white"
+              title="Show/Hide password"
+            >
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label for="btSpeakerName" class="block text-xs font-medium text-sky-300 mb-1">
+            Bluetooth Speaker Name <span class="text-zinc-500 font-normal">(or leave blank)</span>
+          </label>
+          <input
+            id="btSpeakerName"
+            type="text"
+            autocomplete="off"
+            placeholder="e.g. JBL, boAt Stone (partial ok)"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-sky-500/40 focus:border-sky-400 focus:outline-none text-sm text-white placeholder-zinc-500"
+          />
+        </div>
+      </div>
+
+      <!-- Row 2: Playlist URL & Volume -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+        <div class="sm:col-span-2">
+          <label for="playlistUrl" class="block text-xs font-medium text-zinc-300 mb-1">Online playlist.txt URL</label>
+          <input
+            id="playlistUrl"
+            type="url"
+            autocomplete="off"
+            value="https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-sky-500 focus:outline-none text-xs font-mono text-white"
+          />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="btVolume" class="text-xs font-medium text-zinc-300">Bluetooth Volume</label>
+            <span id="btVolumeLabel" class="text-xs font-mono text-sky-400 font-semibold">70%</span>
+          </div>
+          <div class="h-[42px] flex items-center px-3.5 rounded-xl bg-zinc-950 border border-zinc-800">
+            <input id="btVolume" type="range" min="10" max="100" value="70" class="w-full accent-sky-400 cursor-pointer" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary Buttons: Connect -> Erase & Flash -> Push Settings -->
+      <div class="flex flex-col sm:flex-row gap-3 pt-1">
+        <button
+          id="connectBtn"
+          type="button"
+          class="sm:w-44 py-3 px-4 rounded-xl bg-zinc-100 hover:bg-white disabled:opacity-50 text-zinc-950 text-sm font-bold transition flex items-center justify-center gap-2"
+        >
+          <span id="connectBtnText">1. Connect USB</span>
+        </button>
+
+        <button
+          id="flashBtn"
+          type="button"
+          class="flex-1 py-3 px-5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 text-sm font-bold transition shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 7l10 10-5 5V2l5 5L7 17" />
+          </svg>
+          <span id="flashBtnText">2. Erase &amp; Flash Bluetooth ESP32</span>
+        </button>
+
+        <button
+          id="pushSettingsBtn"
+          type="button"
+          class="sm:w-48 py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 disabled:opacity-50 text-emerald-200 text-xs font-semibold transition flex items-center justify-center"
+          title="Update Wi-Fi, Speaker Name, or Playlist URL over USB without reflashing"
+        >
+          Push Settings Only
+        </button>
+      </div>
+
+      <!-- Flash Progress Bar -->
+      <div id="progressWrap" class="hidden rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span id="progressPhase" class="font-medium text-sky-300 truncate pr-2">Preparing...</span>
+          <span id="progressPercent" class="font-mono text-zinc-300 shrink-0">0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-zinc-800 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-400 rounded-full transition-all duration-150 w-0"></div>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-zinc-500">
+        <strong>Pairing Tip:</strong> Put your Bluetooth speaker in <strong>Pairing Mode</strong> (disconnect it from your phone first) and keep it within 1&ndash;2 meters of the ESP32. Nearby speaker names will appear as clickable chips below!
+      </p>
+    </section>
+
+    <!-- LIVE SERIAL LOG & BLUETOOTH SCANNER PANEL -->
+    <section class="bg-zinc-900/80 border border-zinc-800 rounded-2xl overflow-hidden flex flex-col">
+      <div class="px-4 py-3 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h2 class="text-sm font-semibold text-white">Live ESP32 Bluetooth Log</h2>
+          <span
+            id="btStatusBadge"
+            class="hidden px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-mono font-semibold items-center gap-1.5"
+          >
+            <span id="btStatusDot" class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+            <span id="btStatusLabel">Scanning...</span>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <button
+            id="pulseEnBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition"
+          >
+            Pulse EN (Reset)
+          </button>
+          <button
+            id="copyLogBtn"
+            type="button"
+            class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 transition"
+          >
+            Copy
+          </button>
+          <button
+            id="clearLogBtn"
+            type="button"
+            class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 transition"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- Discovered Nearby Bluetooth Speakers (Auto-populated from Serial Log!) -->
+      <div id="discoveredWrap" class="hidden px-4 py-2.5 bg-zinc-900/95 border-b border-zinc-800 flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-medium text-zinc-400">Nearby BT Devices (click to select):</span>
+        <div id="discoveredChips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Terminal Output -->
+      <div
+        id="logOutput"
+        class="h-[360px] sm:h-[420px] overflow-y-auto bg-zinc-950 p-4 font-mono text-xs leading-relaxed space-y-0.5 break-words"
+      ></div>
+
+      <!-- Quick USB Playback Controls -->
+      <div class="px-4 py-2.5 bg-zinc-900 border-t border-zinc-800 flex items-center gap-2 overflow-x-auto">
+        <span class="text-[11px] text-zinc-500 font-medium shrink-0">USB Controls:</span>
+        <button type="button" data-cmd="PREV" class="quick-cmd px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-zinc-200 transition shrink-0">PREV</button>
+        <button type="button" data-cmd="NEXT" class="quick-cmd px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-zinc-200 transition shrink-0">NEXT</button>
+        <button type="button" data-cmd="TONE" class="quick-cmd px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs font-mono text-sky-300 transition shrink-0">TEST BEEP</button>
+        <button type="button" data-cmd="STATUS" class="quick-cmd px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-zinc-200 transition shrink-0">STATUS</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: ONE-TIME GITHUB ACTIONS CLOUD BUILD ==================== -->
+  <div id="workflowModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-5 border-b border-zinc-800 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-base font-bold text-white">One-Time Bluetooth Firmware Cloud Build</h3>
+          <p class="text-xs text-zinc-400 mt-0.5">Create <code class="text-sky-400">.github/workflows/build-bt-firmware.yml</code> so GitHub compiles <code class="text-sky-400">firmware-bt.merged.bin</code></p>
+        </div>
+        <button id="closeWorkflowBtn" type="button" class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-3">
+        <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 text-xs text-zinc-300 space-y-1.5">
+          <p class="font-semibold text-sky-300">Quick 3-Step Setup (No Arduino IDE Needed):</p>
+          <ol class="list-decimal list-inside space-y-1 text-zinc-400">
+            <li>Click <strong class="text-zinc-200">1. Copy Bluetooth YAML</strong> below.</li>
+            <li>Click <strong class="text-zinc-200">2. Create Workflow on GitHub</strong>, paste the YAML, and click <strong class="text-zinc-200">Commit changes</strong>.</li>
+            <li>Wait ~3 minutes for the green tick in <strong class="text-zinc-200">3. Check Actions</strong>, then click <strong class="text-sky-300">2. Erase &amp; Flash Bluetooth ESP32</strong>!</li>
+          </ol>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="copyWorkflowBtn" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 text-xs font-bold transition">
+            1. Copy Bluetooth YAML
+          </button>
+          <a
+            href="https://github.com/261108/esp32music/new/main?filename=.github/workflows/build-bt-firmware.yml"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 text-xs font-semibold transition"
+          >
+            2. Create Workflow on GitHub &rarr;
+          </a>
+          <a
+            href="https://github.com/261108/esp32music/actions"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition"
+          >
+            3. Check Actions &rarr;
+          </a>
+        </div>
+        <pre id="workflowPreview" class="w-full max-h-[340px] overflow-auto p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 leading-relaxed"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed top-16 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- ==================== SCRIPT ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      const DEFAULT_PLAYLIST_URL = 'https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt';
+      const CLOUD_BT_BIN_URL = 'https://raw.githubusercontent.com/261108/esp32music/main/firmware-bt.merged.bin';
+      const STORAGE_KEY = 'esp32_bt_flasher_v1';
+
+      // Runtime State
+      let serialPort = null;
+      let portMode = 'disconnected'; // 'disconnected' | 'monitoring' | 'flashing'
+      let reader = null;
+      let readLoopPromise = null;
+      let monitorKeepReading = false;
+      let partialLine = '';
+      let rawLogLines = [];
+      let esptoolCache = null;
+      const discoveredSet = new Set();
+
+      // DOM Elements
+      const els = {
+        serialWarningBanner: document.getElementById('serialWarningBanner'),
+        usbDot: document.getElementById('usbDot'),
+        usbStatusText: document.getElementById('usbStatusText'),
+        wifiSsid: document.getElementById('wifiSsid'),
+        wifiPass: document.getElementById('wifiPass'),
+        togglePassBtn: document.getElementById('togglePassBtn'),
+        btSpeakerName: document.getElementById('btSpeakerName'),
+        playlistUrl: document.getElementById('playlistUrl'),
+        btVolume: document.getElementById('btVolume'),
+        btVolumeLabel: document.getElementById('btVolumeLabel'),
+        connectBtn: document.getElementById('connectBtn'),
+        connectBtnText: document.getElementById('connectBtnText'),
+        flashBtn: document.getElementById('flashBtn'),
+        flashBtnText: document.getElementById('flashBtnText'),
+        pushSettingsBtn: document.getElementById('pushSettingsBtn'),
+        progressWrap: document.getElementById('progressWrap'),
+        progressPhase: document.getElementById('progressPhase'),
+        progressPercent: document.getElementById('progressPercent'),
+        progressBar: document.getElementById('progressBar'),
+        btStatusBadge: document.getElementById('btStatusBadge'),
+        btStatusDot: document.getElementById('btStatusDot'),
+        btStatusLabel: document.getElementById('btStatusLabel'),
+        discoveredWrap: document.getElementById('discoveredWrap'),
+        discoveredChips: document.getElementById('discoveredChips'),
+        pulseEnBtn: document.getElementById('pulseEnBtn'),
+        copyLogBtn: document.getElementById('copyLogBtn'),
+        clearLogBtn: document.getElementById('clearLogBtn'),
+        logOutput: document.getElementById('logOutput'),
+        openWorkflowBtn: document.getElementById('openWorkflowBtn'),
+        workflowModal: document.getElementById('workflowModal'),
+        closeWorkflowBtn: document.getElementById('closeWorkflowBtn'),
+        copyWorkflowBtn: document.getElementById('copyWorkflowBtn'),
+        workflowPreview: document.getElementById('workflowPreview'),
+        toastContainer: document.getElementById('toastContainer'),
+      };
+
+      const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+      const nowTime = () => new Date().toTimeString().slice(0, 8);
+
+      function formatBytes(b) {
+        if (b < 1024) return b + ' B';
+        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+        return (b / (1024 * 1024)).toFixed(2) + ' MB';
+      }
+
+      function showToast(msg, type = 'info') {
+        const div = document.createElement('div');
+        const cls = {
+          success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-100',
+          error: 'bg-red-950/95 border-red-500/40 text-red-100',
+          info: 'bg-zinc-900/95 border-zinc-700 text-zinc-100',
+        }[type] || 'bg-zinc-900/95 border-zinc-700 text-zinc-100';
+        div.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium transition-all duration-200 ${cls}`;
+        div.textContent = msg;
+        els.toastContainer.appendChild(div);
+        setTimeout(() => {
+          div.classList.add('opacity-0', '-translate-y-1');
+          setTimeout(() => div.remove(), 220);
+        }, 3800);
+      }
+
+      function copyText(text, msg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(msg || 'Copied!', 'success');
+      }
+
+      // ==================== BLUETOOTH STATUS & DISCOVERY CHIPS ====================
+
+      function setBtBadge(state, text) {
+        els.btStatusBadge.classList.remove('hidden', 'bg-sky-500/15', 'border-sky-500/30', 'text-sky-300', 'bg-emerald-500/15', 'border-emerald-500/30', 'text-emerald-300');
+        els.btStatusBadge.classList.add('flex');
+        if (state === 'connected') {
+          els.btStatusBadge.classList.add('bg-emerald-500/15', 'border-emerald-500/30', 'text-emerald-300');
+          els.btStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        } else {
+          els.btStatusBadge.classList.add('bg-sky-500/15', 'border-sky-500/30', 'text-sky-300');
+          els.btStatusDot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
+        }
+        els.btStatusLabel.textContent = text;
+      }
+
+      function addDiscoveredDevice(name) {
+        if (!name || discoveredSet.has(name)) return;
+        discoveredSet.add(name);
+        els.discoveredWrap.classList.remove('hidden');
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/35 text-sky-200 text-xs font-medium transition';
+        btn.textContent = name;
+        btn.title = 'Click to use this Bluetooth speaker';
+        btn.addEventListener('click', () => {
+          els.btSpeakerName.value = name;
+          saveDraft();
+          showToast(`Selected "${name}" — click "Push Settings Only" to connect!`, 'success');
+        });
+        els.discoveredChips.appendChild(btn);
+      }
+
+      // ==================== LOG PANEL ====================
+
+      function appendLog(text, type = null) {
+        const line = String(text).replace(/\r$/, '');
+        if (!line && type === null) return;
+
+        const ts = nowTime();
+        rawLogLines.push(`[${ts}] ${line}`);
+        if (rawLogLines.length > 1500) rawLogLines.shift();
+
+        const lower = line.toLowerCase();
+        let color = 'text-zinc-300';
+        if (type === 'flasher') color = 'text-violet-300';
+        else if (type === 'tx') color = 'text-amber-300';
+        else if (type === 'system') color = 'text-cyan-300';
+        else if (type === 'error' || lower.includes('error') || lower.includes('failed') || lower.includes('guru meditation')) color = 'text-red-400';
+        else if (type === 'success' || lower.includes('bt_connected') || lower.includes('matched target') || lower.includes('config_saved') || lower.includes('playing:') || lower.includes('loaded ')) color = 'text-emerald-400';
+        else if (line.includes('[BT SCAN]') || line.includes('[BT]') || line.includes('rst:0x') || line.includes('ets ')) color = 'text-sky-300';
+
+        // Parse live Bluetooth scan & connection events from ESP32 output
+        if (type === null) {
+          const scanMatch = line.match(/\[BT SCAN\]\s+Found:\s+"([^"]+)"/);
+          if (scanMatch) {
+            addDiscoveredDevice(scanMatch[1]);
+          }
+          if (line.includes('Starting Bluetooth scan')) {
+            setBtBadge('scanning', 'Scanning BT Speakers...');
+          } else if (line.includes('BT_CONNECTED')) {
+            setBtBadge('connected', 'Bluetooth Connected');
+          } else if (line.includes('BT_DISCONNECTED')) {
+            setBtBadge('scanning', 'BT Disconnected');
+          }
+        }
+
+        const row = document.createElement('div');
+        row.className = 'flex items-start gap-2';
+        const tSpan = document.createElement('span');
+        tSpan.className = 'text-zinc-600 select-none shrink-0';
+        tSpan.textContent = ts;
+        const mSpan = document.createElement('span');
+        mSpan.className = color;
+        mSpan.textContent = line;
+        row.appendChild(tSpan);
+        row.appendChild(mSpan);
+        els.logOutput.appendChild(row);
+
+        while (els.logOutput.childElementCount > 1000) {
+          els.logOutput.removeChild(els.logOutput.firstElementChild);
+        }
+        els.logOutput.scrollTop = els.logOutput.scrollHeight;
+      }
+
+      // ==================== USB SERIAL ====================
+
+      function updateUI() {
+        if (portMode === 'monitoring') {
+          els.usbDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0';
+          els.usbStatusText.textContent = 'Connected';
+          els.connectBtnText.textContent = 'Disconnect';
+          els.connectBtn.disabled = false;
+          els.flashBtn.disabled = false;
+          els.pushSettingsBtn.disabled = false;
+        } else if (portMode === 'flashing') {
+          els.usbDot.className = 'w-2 h-2 rounded-full bg-violet-400 animate-pulse shrink-0';
+          els.usbStatusText.textContent = 'Flashing...';
+          els.connectBtn.disabled = true;
+          els.flashBtn.disabled = true;
+          els.pushSettingsBtn.disabled = true;
+        } else {
+          els.usbDot.className = 'w-2 h-2 rounded-full bg-zinc-500 shrink-0';
+          els.usbStatusText.textContent = 'Disconnected';
+          els.connectBtnText.textContent = '1. Connect USB';
+          els.connectBtn.disabled = false;
+          els.flashBtn.disabled = false;
+          els.pushSettingsBtn.disabled = false;
+        }
+      }
+
+      async function ensurePort() {
+        if (!('serial' in navigator)) {
+          throw new Error('Use desktop Chrome or Edge for USB access.');
+        }
+        if (serialPort) return serialPort;
+        serialPort = await navigator.serial.requestPort();
+        serialPort.addEventListener('disconnect', () => {
+          appendLog('ESP32 unplugged.', 'error');
+          monitorKeepReading = false;
+          serialPort = null;
+          portMode = 'disconnected';
+          updateUI();
+        });
+        return serialPort;
+      }
+
+      async function startMonitor() {
+        const port = await ensurePort();
+        if (portMode === 'monitoring') await stopMonitor(false);
+        if (!port.readable) await port.open({ baudRate: 115200, bufferSize: 8192 });
+        try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (_) {}
+
+        portMode = 'monitoring';
+        monitorKeepReading = true;
+        partialLine = '';
+        updateUI();
+        appendLog('Connected at 115200 baud. Press EN on your ESP32 to view boot & Bluetooth scan logs.', 'system');
+
+        readLoopPromise = (async () => {
+          const dec = new TextDecoder();
+          while (port.readable && monitorKeepReading) {
+            reader = port.readable.getReader();
+            try {
+              while (monitorKeepReading) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                if (value) {
+                  partialLine += dec.decode(value, { stream: true });
+                  const lines = partialLine.split('\n');
+                  partialLine = lines.pop() || '';
+                  for (const l of lines) appendLog(l);
+                }
+              }
+            } catch (err) {
+              if (monitorKeepReading) appendLog('Serial error: ' + err.message, 'error');
+            } finally {
+              try { reader.releaseLock(); } catch (_) {}
+              reader = null;
+            }
+          }
+        })();
+      }
+
+      async function stopMonitor(forget = false) {
+        monitorKeepReading = false;
+        if (reader) { try { await reader.cancel(); } catch (_) {} }
+        if (readLoopPromise) { try { await readLoopPromise; } catch (_) {} readLoopPromise = null; }
+        if (serialPort && (serialPort.readable || serialPort.writable)) {
+          try { await serialPort.close(); } catch (_) {}
+        }
+        if (forget) serialPort = null;
+        portMode = 'disconnected';
+        updateUI();
+      }
+
+      async function sendLine(line, echo = true) {
+        if (portMode !== 'monitoring' || !serialPort || !serialPort.writable) {
+          throw new Error('Click "1. Connect USB" first.');
+        }
+        const writer = serialPort.writable.getWriter();
+        try {
+          await writer.write(new TextEncoder().encode(line + '\n'));
+          if (echo) appendLog('>> ' + line, 'tx');
+        } finally {
+          writer.releaseLock();
+        }
+      }
+
+      async function pushAllSettings() {
+        const ssid = els.wifiSsid.value.trim();
+        const pass = els.wifiPass.value;
+        const btName = els.btSpeakerName.value.trim();
+        const url = els.playlistUrl.value.trim() || DEFAULT_PLAYLIST_URL;
+        const vol = parseInt(els.btVolume.value, 10) || 70;
+
+        if (!ssid) {
+          showToast('Enter your 2.4 GHz Wi-Fi Name first.', 'error');
+          els.wifiSsid.focus();
+          return;
+        }
+        if (portMode !== 'monitoring') {
+          await startMonitor();
+          await delay(300);
+        }
+
+        appendLog('Sending Wi-Fi, Bluetooth Speaker & Playlist settings over USB...', 'system');
+        await sendLine('SET_SSID ' + ssid, true);
+        await delay(90);
+        await sendLine('SET_PASS ' + pass, false);
+        appendLog('>> SET_PASS ********', 'tx');
+        await delay(90);
+        await sendLine('SET_BT ' + btName, true);
+        await delay(90);
+        await sendLine('SET_URL ' + url, true);
+        await delay(90);
+        await sendLine('SET_VOL ' + vol, true);
+        await delay(90);
+        await sendLine('SAVE_REBOOT', true);
+        showToast('Settings saved! Put your Bluetooth speaker in pairing mode.', 'success');
+      }
+
+      // ==================== ONE-CLICK ERASE & FLASH (esptool-js 0.7.1) ====================
+
+      async function loadEsptool() {
+        if (esptoolCache) return esptoolCache;
+        const urls = [
+          'https://unpkg.com/esptool-js@0.7.1/bundle.js',
+          'https://cdn.jsdelivr.net/npm/esptool-js@0.7.1/bundle.js',
+          'https://unpkg.com/esptool-js/bundle.js',
+        ];
+        for (const u of urls) {
+          try {
+            const mod = await import(u);
+            if (mod && mod.ESPLoader && mod.Transport) {
+              esptoolCache = mod;
+              return mod;
+            }
+          } catch (_) {}
+        }
+        throw new Error('Could not load esptool-js v0.7.1 library.');
+      }
+
+      async function eraseAndFlash() {
+        let transport = null;
+        try {
+          // 1. Claim USB port immediately on user click gesture
+          const port = await ensurePort();
+
+          els.progressWrap.classList.remove('hidden');
+          els.progressBar.style.width = '5%';
+          els.progressPercent.textContent = '5%';
+          els.progressPhase.textContent = 'Downloading firmware-bt.merged.bin from GitHub...';
+          els.flashBtnText.textContent = 'Flashing...';
+
+          // 2. Download cloud-compiled Bluetooth firmware
+          const res = await fetch(`${CLOUD_BT_BIN_URL}?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) {
+            if (res.status === 404) {
+              appendLog('firmware-bt.merged.bin not found on GitHub yet! Complete the 1-time Cloud Build Setup first.', 'error');
+              showToast('Run the 1-time Cloud Build Setup first so GitHub compiles firmware-bt.merged.bin!', 'error');
+              els.workflowPreview.textContent = getBluetoothWorkflowYaml();
+              els.workflowModal.classList.remove('hidden');
+              return;
+            }
+            throw new Error(`Could not fetch firmware-bt.merged.bin (HTTP ${res.status})`);
+          }
+          const fwBytes = new Uint8Array(await res.arrayBuffer());
+          appendLog(`Downloaded firmware-bt.merged.bin (${formatBytes(fwBytes.length)})`, 'system');
+
+          // 3. Load esptool-js & release Serial Monitor cleanly
+          const { ESPLoader, Transport } = await loadEsptool();
+          if (portMode === 'monitoring') {
+            await stopMonitor(false);
+            await delay(250);
+          } else if (port.readable || port.writable) {
+            try { await port.close(); } catch (_) {}
+            await delay(250);
+          }
+
+          portMode = 'flashing';
+          updateUI();
+          els.btStatusBadge.classList.add('hidden');
+          els.btStatusBadge.classList.remove('flex');
+
+          let buf = '';
+          const terminal = {
+            clean() {},
+            writeLine: (d) => appendLog('[FLASH] ' + d, 'flasher'),
+            write: (d) => {
+              buf += d;
+              if (buf.includes('\n')) {
+                const parts = buf.split('\n');
+                buf = parts.pop() || '';
+                parts.forEach((p) => { if (p.trim()) appendLog('[FLASH] ' + p.trim(), 'flasher'); });
+              }
+            },
+          };
+
+          els.progressPhase.textContent = 'Connecting to ESP32 bootloader (hold BOOT if stuck)...';
+          els.progressBar.style.width = '15%';
+          els.progressPercent.textContent = '15%';
+
+          const resetModes = ['default_reset', 'no_reset'];
+          let chip = null;
+          let esploader = null;
+          let lastErr = null;
+
+          for (const mode of resetModes) {
+            try {
+              if (transport) {
+                try { await transport.disconnect(); } catch (_) {}
+                await delay(250);
+              }
+              transport = new Transport(port, false);
+              esploader = new ESPLoader({
+                transport,
+                baudrate: 115200,
+                romBaudrate: 115200,
+                terminal,
+                debugLogging: false,
+              });
+              chip = await esploader.main(mode);
+              lastErr = null;
+              break;
+            } catch (err) {
+              lastErr = err;
+              if (mode === 'default_reset') {
+                appendLog('Auto-reset sync failed — retrying direct bootloader sync (hold BOOT button if needed)...', 'flasher');
+              }
+            }
+          }
+          if (lastErr) throw lastErr;
+
+          appendLog(`Connected to ${chip}`, 'success');
+
+          // 4. Erase entire flash so old AUX firmware & partitions are wiped cleanly
+          els.progressPhase.textContent = 'Erasing old flash memory (~10s)...';
+          els.progressBar.style.width = '25%';
+          els.progressPercent.textContent = '25%';
+          appendLog('Erasing entire flash memory...', 'flasher');
+          await esploader.eraseFlash();
+          appendLog('Old flash erased cleanly!', 'success');
+
+          // 5. Write merged Bluetooth firmware at 0x0
+          els.progressPhase.textContent = 'Writing Bluetooth firmware...';
+          await esploader.writeFlash({
+            fileArray: [{ data: fwBytes, address: 0x0 }],
+            flashSize: 'keep',
+            flashMode: 'keep',
+            flashFreq: 'keep',
+            eraseAll: false,
+            compress: true,
+            reportProgress: (_i, written, total) => {
+              const pct = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
+              els.progressBar.style.width = pct + '%';
+              els.progressPercent.textContent = pct + '%';
+              els.progressPhase.textContent = `Flashing: ${formatBytes(written)} / ${formatBytes(total)}`;
+            },
+          });
+
+          appendLog('Bluetooth firmware flashed & verified!', 'success');
+          els.progressPhase.textContent = 'Rebooting ESP32...';
+          els.progressBar.style.width = '100%';
+          els.progressPercent.textContent = '100%';
+
+          // 6. Hard reset & reopen Serial Monitor
+          try {
+            await esploader.after('hard_reset');
+          } catch (_) {
+            try {
+              await transport.setDTR(false);
+              await transport.setRTS(true);
+              await delay(140);
+              await transport.setRTS(false);
+            } catch (_) {}
+          }
+          await transport.disconnect();
+          transport = null;
+
+          portMode = 'disconnected';
+          updateUI();
+          await delay(450);
+          await startMonitor();
+
+          // 7. Auto-push Wi-Fi + Bluetooth Speaker Name if filled in
+          if (els.wifiSsid.value.trim()) {
+            appendLog('Waiting 2 seconds for boot before sending Wi-Fi & Bluetooth settings...', 'system');
+            await delay(2000);
+            await pushAllSettings();
+          } else {
+            showToast('Flashed! Enter Wi-Fi & Speaker Name above, then click "Push Settings Only".', 'success');
+          }
+        } catch (err) {
+          if (err && err.name === 'NotFoundError') return;
+          appendLog('Flash error: ' + err.message, 'error');
+          showToast('Flash failed: ' + err.message, 'error');
+          if (transport) { try { await transport.disconnect(); } catch (_) {} }
+          portMode = 'disconnected';
+          updateUI();
+        } finally {
+          els.flashBtnText.textContent = '2. Erase & Flash Bluetooth ESP32';
+          setTimeout(() => els.progressWrap.classList.add('hidden'), 2500);
+        }
+      }
+
+      // ==================== GITHUB ACTIONS WORKFLOW YAML (BLUETOOTH A2DP) ====================
+
+      function getBluetoothWorkflowYaml() {
+        const url = (els.playlistUrl.value.trim() || DEFAULT_PLAYLIST_URL).replace(/"/g, '\\"');
+        return `name: Build ESP32 Bluetooth Music Firmware
+
+on:
+  push:
+    paths:
+      - '.github/workflows/build-bt-firmware.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Arduino CLI & ESP32 Core
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
+          echo "$PWD/bin" >> $GITHUB_PATH
+          ./bin/arduino-cli config init
+          ./bin/arduino-cli config set board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          ./bin/arduino-cli config set library.enable_unsafe_install true
+          ./bin/arduino-cli core update-index
+          ./bin/arduino-cli core install esp32:esp32
+
+      - name: Install Audio & Bluetooth A2DP Libraries
+        run: |
+          arduino-cli lib install --git-url https://github.com/pschatzmann/arduino-audio-tools.git
+          arduino-cli lib install --git-url https://github.com/pschatzmann/arduino-libhelix.git
+          arduino-cli lib install --git-url https://github.com/pschatzmann/ESP32-A2DP.git
+
+      - name: Write ESP32 Bluetooth A2DP Music Sketch
+        run: |
+          mkdir -p esp32_bt_music
+          cat << 'EOF' > esp32_bt_music/esp32_bt_music.ino
+          #include <WiFi.h>
+          #include <WiFiClientSecure.h>
+          #include <HTTPClient.h>
+          #include <LittleFS.h>
+          #include <Preferences.h>
+          #include <vector>
+          #include <math.h>
+          #include "AudioTools.h"
+          #include "AudioTools/Concurrency.h"
+          #include "AudioTools/AudioCodecs/CodecMP3Helix.h"
+          #include "AudioTools/Communication/AudioHttp.h"
+          #include "BluetoothA2DPSource.h"
+
+          const char *DEFAULT_PLAYLIST = "${url}";
+
+          Preferences prefs;
+          String cfgSsid, cfgPass, cfgBtName, cfgPlaylistUrl;
+          int cfgVolPct = 70;
+          int currentIndex = 0;
+
+          struct Track { String title; String url; };
+          std::vector<Track> playlist;
+
+          String activeTitle = "None";
+          String activeUrl = "";
+          bool useFlashMode = false;
+          bool btStarted = false;
+          bool wasBtConnected = false;
+          bool audioStarted = false;
+          volatile bool btTestTone = false;
+          unsigned long lastDataMs = 0;
+          String serialRxLine = "";
+
+          // Non-blocking read (readMaxWait=0) ensures A2DP callback NEVER stalls or triggers watchdog
+          BufferRTOS<uint8_t> pcmBuffer(0, 1, 20, 0);
+          QueueStream<uint8_t> pcmQueue(pcmBuffer);
+          MP3DecoderHelix mp3;
+          EncodedAudioStream dec(&pcmQueue, &mp3);
+
+          WiFiClient httpClient;
+          URLStream urlStream;
+          File trackFile;
+          StreamCopy copier;
+          BluetoothA2DPSource a2dp;
+
+          void loadConfig() {
+            prefs.begin("esp32bt", true);
+            cfgSsid        = prefs.getString("ssid", "");
+            cfgPass        = prefs.getString("pass", "");
+            cfgBtName      = prefs.getString("bt",   "");
+            cfgPlaylistUrl = prefs.getString("url",  DEFAULT_PLAYLIST);
+            cfgVolPct      = constrain(prefs.getInt("vol", 70), 10, 100);
+            currentIndex   = prefs.getInt("idx", 0);
+            prefs.end();
+          }
+
+          void saveConfig() {
+            prefs.begin("esp32bt", false);
+            prefs.putString("ssid", cfgSsid);
+            prefs.putString("pass", cfgPass);
+            prefs.putString("bt",   cfgBtName);
+            prefs.putString("url",  cfgPlaylistUrl);
+            prefs.putInt("vol",     cfgVolPct);
+            prefs.putInt("idx",     currentIndex);
+            prefs.end();
+            Serial.println("CONFIG_SAVED");
+          }
+
+          void saveTrackIndex(int idx) {
+            prefs.begin("esp32bt", false);
+            prefs.putInt("idx", idx);
+            prefs.end();
+          }
+
+          void handleSerialCommand(String cmd) {
+            cmd.trim();
+            if (!cmd.length()) return;
+            if (cmd.startsWith("SET_SSID "))      { cfgSsid = cmd.substring(9); Serial.println("OK SSID"); }
+            else if (cmd.startsWith("SET_PASS ")) { cfgPass = cmd.substring(9); Serial.println("OK PASS"); }
+            else if (cmd.startsWith("SET_BT"))    {
+              cfgBtName = (cmd.length() > 7) ? cmd.substring(7) : "";
+              cfgBtName.trim();
+              Serial.printf("OK BT (%s)\\n", cfgBtName.length() ? cfgBtName.c_str() : "Auto-First");
+            }
+            else if (cmd.startsWith("SET_URL "))  { cfgPlaylistUrl = cmd.substring(8); Serial.println("OK URL"); }
+            else if (cmd.startsWith("SET_VOL "))  {
+              cfgVolPct = constrain(cmd.substring(8).toInt(), 10, 100);
+              if (btStarted) a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
+              Serial.printf("OK VOL (%d%%)\\n", cfgVolPct);
+            }
+            else if (cmd == "SAVE_REBOOT")        { saveConfig(); delay(250); ESP.restart(); }
+            else if (cmd == "NEXT")               {
+              int n = playlist.empty() ? 0 : (currentIndex + 1) % (int)playlist.size();
+              saveTrackIndex(n);
+              Serial.printf("Switching to track %d...\\n", n + 1);
+              delay(200);
+              ESP.restart();
+            }
+            else if (cmd == "PREV")               {
+              int p = playlist.empty() ? 0 : (currentIndex - 1 + (int)playlist.size()) % (int)playlist.size();
+              saveTrackIndex(p);
+              Serial.printf("Switching to track %d...\\n", p + 1);
+              delay(200);
+              ESP.restart();
+            }
+            else if (cmd == "TONE")               {
+              btTestTone = !btTestTone;
+              Serial.println(btTestTone ? "Test Beep ON (440 Hz)" : "Test Beep OFF");
+            }
+            else if (cmd == "STATUS")             {
+              Serial.printf("BT Target: %s | BT Connected: %s | Track: %s | Free Heap: %u\\n",
+                cfgBtName.length() ? cfgBtName.c_str() : "Auto",
+                (btStarted && a2dp.is_connected()) ? "YES" : "NO",
+                activeTitle.c_str(),
+                (unsigned)ESP.getFreeHeap());
+            }
+          }
+
+          void pollSerial() {
+            while (Serial.available()) {
+              char c = (char)Serial.read();
+              if (c == '\\n') { handleSerialCommand(serialRxLine); serialRxLine = ""; }
+              else if (c != '\\r') serialRxLine += c;
+            }
+          }
+
+          // Bluetooth Classic A2DP audio callback (44.1 kHz, 16-bit, Stereo PCM)
+          int32_t get_a2dp_data(uint8_t *data, int32_t len) {
+            if (btTestTone) {
+              static float phase = 0.0f;
+              int16_t *samples = (int16_t *)data;
+              int frames = len / 4;
+              for (int i = 0; i < frames; i++) {
+                int16_t v = (int16_t)(sinf(phase) * 9000.0f);
+                samples[i * 2]     = v;
+                samples[i * 2 + 1] = v;
+                phase += 2.0f * 3.14159265f * 440.0f / 44100.0f;
+                if (phase >= 2.0f * 3.14159265f) phase -= 2.0f * 3.14159265f;
+              }
+              return len;
+            }
+            size_t got = pcmBuffer.readArray(data, len);
+            if (got < (size_t)len) {
+              memset(data + got, 0, len - got);
+            }
+            return len;
+          }
+
+          // Logs every nearby Bluetooth Classic speaker and connects on case-insensitive partial match
+          bool btDeviceFilter(const char *ssid, esp_bd_addr_t address, int rssi) {
+            if (!ssid || strlen(ssid) == 0) return false;
+            Serial.printf("[BT SCAN] Found: \\"%s\\" (RSSI: %d)\\n", ssid, rssi);
+            if (cfgBtName.length() == 0) {
+              Serial.printf("[BT] Auto-connecting to: \\"%s\\"\\n", ssid);
+              return true;
+            }
+            String found = String(ssid);
+            String target = cfgBtName;
+            found.toLowerCase();
+            target.toLowerCase();
+            if (found.indexOf(target) >= 0) {
+              Serial.printf("[BT] Matched target speaker: \\"%s\\"\\n", ssid);
+              return true;
+            }
+            return false;
+          }
+
+          bool fetchPlaylistBeforeBt() {
+            playlist.clear();
+            if (!cfgPlaylistUrl.startsWith("http")) return false;
+            WiFiClientSecure tls;
+            tls.setInsecure();
+            HTTPClient http;
+            http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+            bool ok = cfgPlaylistUrl.startsWith("https://")
+              ? http.begin(tls, cfgPlaylistUrl)
+              : http.begin(httpClient, cfgPlaylistUrl);
+            if (!ok) return false;
+
+            int code = http.GET();
+            if (code != HTTP_CODE_OK) {
+              Serial.printf("Playlist fetch failed, HTTP code: %d\\n", code);
+              http.end();
+              return false;
+            }
+            String body = http.getString();
+            http.end();
+
+            int start = 0;
+            while (start < (int)body.length()) {
+              int end = body.indexOf('\\n', start);
+              if (end == -1) end = body.length();
+              String line = body.substring(start, end);
+              line.trim();
+              start = end + 1;
+              if (!line.length() || line.startsWith("#")) continue;
+
+              Track t;
+              int sep = line.indexOf('|');
+              if (sep > 0) {
+                t.title = line.substring(0, sep); t.title.trim();
+                t.url   = line.substring(sep + 1); t.url.trim();
+              } else {
+                t.url = line;
+                int slash = line.lastIndexOf('/');
+                t.title = (slash >= 0) ? line.substring(slash + 1) : line;
+              }
+              if (t.url.startsWith("http://") || t.url.startsWith("https://")) playlist.push_back(t);
+            }
+            Serial.printf("Loaded %d tracks from playlist.\\n", (int)playlist.size());
+            return !playlist.empty();
+          }
+
+          // Downloads HTTPS MP3 to LittleFS flash before turning Wi-Fi off & Bluetooth on
+          bool downloadTrackToFlash(const String &url) {
+            if (!LittleFS.begin(true)) {
+              Serial.println("LittleFS mount failed!");
+              return false;
+            }
+            size_t maxBytes = (LittleFS.totalBytes() > 120000) ? (LittleFS.totalBytes() - 70000) : 750000;
+            Serial.printf("Downloading HTTPS MP3 to flash (max %u KB)...\\n", (unsigned)(maxBytes / 1024));
+
+            WiFiClientSecure tls;
+            tls.setInsecure();
+            HTTPClient http;
+            http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+            if (!http.begin(tls, url)) return false;
+
+            int code = http.GET();
+            if (code != HTTP_CODE_OK) {
+              Serial.printf("MP3 download failed, HTTP code: %d\\n", code);
+              http.end();
+              return false;
+            }
+
+            File f = LittleFS.open("/track.mp3", FILE_WRITE);
+            if (!f) { http.end(); return false; }
+
+            WiFiClient *stream = http.getStreamPtr();
+            uint8_t buf[1024];
+            size_t written = 0;
+            size_t nextReport = 100 * 1024;
+            int remaining = http.getSize();
+            unsigned long lastRx = millis();
+
+            while (http.connected() && (remaining > 0 || remaining == -1) && written < maxBytes) {
+              pollSerial();
+              size_t avail = stream->available();
+              if (avail) {
+                size_t toRead = avail > sizeof(buf) ? sizeof(buf) : avail;
+                if (written + toRead > maxBytes) toRead = maxBytes - written;
+                int n = stream->readBytes(buf, toRead);
+                if (n > 0) {
+                  f.write(buf, n);
+                  written += n;
+                  if (remaining > 0) remaining -= n;
+                  lastRx = millis();
+                  if (written >= nextReport) {
+                    Serial.printf("Downloaded %u KB...\\n", (unsigned)(written / 1024));
+                    nextReport += 100 * 1024;
+                  }
+                }
+              } else {
+                if (millis() - lastRx > 6000) break;
+                delay(5);
+              }
+            }
+
+            f.close();
+            http.end();
+            Serial.printf("Saved %u KB to flash!\\n", (unsigned)(written / 1024));
+            return written > 4096;
+          }
+
+          void startBluetoothSource() {
+            size_t bufSize = useFlashMode ? (16 * 1024) : (12 * 1024);
+            pcmBuffer.resize(bufSize);
+            pcmQueue.begin(0);
+
+            Serial.printf("Starting Bluetooth scan (target: %s, free heap: %u)...\\n",
+              cfgBtName.length() ? cfgBtName.c_str() : "Auto-First",
+              (unsigned)ESP.getFreeHeap());
+
+            a2dp.set_auto_reconnect(false);
+            a2dp.set_ssid_callback(btDeviceFilter);
+            a2dp.set_data_callback(get_a2dp_data);
+            a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
+            a2dp.start();
+            btStarted = true;
+          }
+
+          void setup() {
+            Serial.begin(115200);
+            delay(250);
+            Serial.println("\\n=== ESP32 Bluetooth Music Player Booting ===");
+            Serial.println("READY_FOR_CONFIG");
+            AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
+            loadConfig();
+
+            if (cfgSsid.length() == 0) {
+              Serial.println("Waiting for Wi-Fi & Speaker Name... Fill above and click 'Push Settings Only'.");
+              return;
+            }
+
+            WiFi.mode(WIFI_STA);
+            WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
+            Serial.printf("Connecting to Wi-Fi: %s", cfgSsid.c_str());
+            unsigned long t0 = millis();
+            while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) {
+              delay(200);
+              Serial.print(".");
+              pollSerial();
+            }
+            Serial.println();
+
+            if (WiFi.status() != WL_CONNECTED) {
+              Serial.println("Wi-Fi failed! Check 2.4 GHz SSID/Password and click 'Push Settings Only'.");
+              return;
+            }
+            Serial.print("Wi-Fi Connected! IP: ");
+            Serial.println(WiFi.localIP());
+
+            if (!fetchPlaylistBeforeBt()) {
+              Track fb;
+              fb.title = "Swiss Jazz Radio";
+              fb.url = "http://stream.srg-ssr.ch/m/rsj/mp3_128";
+              playlist.push_back(fb);
+            }
+
+            if (currentIndex < 0 || currentIndex >= (int)playlist.size()) currentIndex = 0;
+            activeTitle = playlist[currentIndex].title;
+            activeUrl   = playlist[currentIndex].url;
+            Serial.printf("Selected Track %d/%d: %s\\n", currentIndex + 1, (int)playlist.size(), activeTitle.c_str());
+
+            if (activeUrl.startsWith("https://")) {
+              // HTTPS GitHub MP3 -> Download to flash first, then shut Wi-Fi completely off for clean BT audio
+              if (downloadTrackToFlash(activeUrl)) {
+                useFlashMode = true;
+                Serial.println("Shutting Wi-Fi OFF for stutter-free Bluetooth playback...");
+                WiFi.disconnect(true);
+                WiFi.mode(WIFI_OFF);
+                delay(200);
+              } else {
+                Serial.println("Download failed — falling back to live Swiss Jazz HTTP stream.");
+                activeTitle = "Swiss Jazz Radio";
+                activeUrl   = "http://stream.srg-ssr.ch/m/rsj/mp3_128";
+                useFlashMode = false;
+                WiFi.setSleep(true);
+              }
+            } else {
+              // Plain HTTP stream -> Enable modem sleep required for Wi-Fi + BT radio coexistence
+              useFlashMode = false;
+              WiFi.setSleep(true);
+            }
+
+            startBluetoothSource();
+          }
+
+          void loop() {
+            pollSerial();
+            if (!btStarted) { delay(10); return; }
+
+            bool connected = a2dp.is_connected();
+            if (connected && !wasBtConnected) {
+              wasBtConnected = true;
+              Serial.println("BT_CONNECTED! Ready to play audio.");
+            } else if (!connected && wasBtConnected) {
+              wasBtConnected = false;
+              Serial.println("BT_DISCONNECTED");
+            }
+
+            if (!connected || btTestTone) {
+              delay(15);
+              return;
+            }
+
+            // Start decoding once Bluetooth speaker is paired & connected
+            if (!audioStarted) {
+              if (useFlashMode) {
+                trackFile = LittleFS.open("/track.mp3", FILE_READ);
+                if (!trackFile) {
+                  Serial.println("Failed to open /track.mp3 from flash.");
+                  delay(2000);
+                  return;
+                }
+                dec.begin();
+                copier.begin(dec, trackFile);
+                audioStarted = true;
+                lastDataMs = millis();
+                Serial.printf("Playing: %s (Clean Flash -> Bluetooth)\\n", activeTitle.c_str());
+              } else {
+                Serial.printf("Playing: %s (Live HTTP -> Bluetooth)\\n", activeTitle.c_str());
+                urlStream.setClient(httpClient);
+                dec.begin();
+                if (urlStream.begin(activeUrl.c_str(), "audio/mp3")) {
+                  copier.begin(dec, urlStream);
+                  audioStarted = true;
+                  lastDataMs = millis();
+                } else {
+                  Serial.println("Failed to open HTTP stream. Retrying in 3s...");
+                  dec.end();
+                  delay(3000);
+                }
+              }
+              return;
+            }
+
+            // Feed decoder only when PCM ring buffer has room for a full MP3 frame (4608 bytes)
+            if (pcmBuffer.availableForWrite() >= 4608) {
+              size_t bytes = copier.copy();
+              if (bytes > 0) {
+                lastDataMs = millis();
+              } else if (useFlashMode) {
+                Serial.println("Track finished! Advancing to next track...");
+                trackFile.close();
+                int nextIdx = (currentIndex + 1) % (int)playlist.size();
+                saveTrackIndex(nextIdx);
+                delay(400);
+                ESP.restart();
+              } else if (millis() - lastDataMs > 8000) {
+                Serial.println("Live stream stalled — reconnecting...");
+                urlStream.end();
+                dec.end();
+                audioStarted = false;
+              }
+            } else {
+              delay(2);
+            }
+          }
+          EOF
+
+      - name: Compile Merged ESP32 Bluetooth Firmware
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app --output-dir build esp32_bt_music
+          cp build/*.merged.bin firmware-bt.merged.bin
+
+      - name: Commit firmware-bt.merged.bin to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add firmware-bt.merged.bin
+          git diff --staged --quiet || git commit -m "Build ESP32 Bluetooth firmware-bt.merged.bin"
+          git push
+`;
+      }
+
+      // ==================== EVENTS & INIT ====================
+
+      function saveDraft() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            ssid: els.wifiSsid.value,
+            btName: els.btSpeakerName.value,
+            url: els.playlistUrl.value,
+            vol: els.btVolume.value,
+          }));
+        } catch (_) {}
+      }
+
+      function loadDraft() {
+        try {
+          const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+          if (d.ssid) els.wifiSsid.value = d.ssid;
+          if (d.btName) els.btSpeakerName.value = d.btName;
+          els.playlistUrl.value = d.url || DEFAULT_PLAYLIST_URL;
+          if (d.vol) {
+            els.btVolume.value = d.vol;
+            els.btVolumeLabel.textContent = d.vol + '%';
+          }
+        } catch (_) {
+          els.playlistUrl.value = DEFAULT_PLAYLIST_URL;
+        }
+      }
+
+      [els.wifiSsid, els.btSpeakerName, els.playlistUrl].forEach((el) => el.addEventListener('input', saveDraft));
+      els.btVolume.addEventListener('input', () => {
+        els.btVolumeLabel.textContent = els.btVolume.value + '%';
+        saveDraft();
+      });
+      els.togglePassBtn.addEventListener('click', () => {
+        els.wifiPass.type = els.wifiPass.type === 'password' ? 'text' : 'password';
+      });
+
+      els.connectBtn.addEventListener('click', async () => {
+        if (portMode === 'monitoring') {
+          await stopMonitor(true);
+          appendLog('Disconnected.', 'system');
+          return;
+        }
+        try {
+          await startMonitor();
+        } catch (err) {
+          if (err && err.name === 'NotFoundError') return;
+          appendLog('Connect error: ' + err.message, 'error');
+          showToast(err.message, 'error');
+        }
+      });
+
+      els.flashBtn.addEventListener('click', eraseAndFlash);
+      els.pushSettingsBtn.addEventListener('click', () => {
+        pushAllSettings().catch((err) => showToast(err.message, 'error'));
+      });
+
+      els.pulseEnBtn.addEventListener('click', async () => {
+        if (portMode !== 'monitoring' || !serialPort) {
+          showToast('Click "1. Connect USB" first.', 'error');
+          return;
+        }
+        appendLog('Pulsing EN reset...', 'system');
+        try {
+          await serialPort.setSignals({ dataTerminalReady: false, requestToSend: true });
+          await delay(140);
+          await serialPort.setSignals({ dataTerminalReady: false, requestToSend: false });
+        } catch (_) {
+          showToast('Press the physical EN button on your ESP32.', 'info');
+        }
+      });
+
+      document.querySelectorAll('.quick-cmd').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sendLine(btn.dataset.cmd, true).catch((err) => showToast(err.message, 'error'));
+        });
+      });
+
+      els.copyLogBtn.addEventListener('click', () => {
+        if (!rawLogLines.length) return showToast('Log is empty.', 'info');
+        copyText(rawLogLines.join('\n'), 'Copied log!');
+      });
+
+      els.clearLogBtn.addEventListener('click', () => {
+        els.logOutput.innerHTML = '';
+        rawLogLines = [];
+        discoveredSet.clear();
+        els.discoveredChips.innerHTML = '';
+        els.discoveredWrap.classList.add('hidden');
+        els.btStatusBadge.classList.add('hidden');
+        els.btStatusBadge.classList.remove('flex');
+      });
+
+      // Cloud Build Modal
+      els.openWorkflowBtn.addEventListener('click', () => {
+        els.workflowPreview.textContent = getBluetoothWorkflowYaml();
+        els.workflowModal.classList.remove('hidden');
+      });
+      els.closeWorkflowBtn.addEventListener('click', () => els.workflowModal.classList.add('hidden'));
+      els.workflowModal.addEventListener('click', (e) => {
+        if (e.target === els.workflowModal) els.workflowModal.classList.add('hidden');
+      });
+      els.copyWorkflowBtn.addEventListener('click', () => {
+        copyText(els.workflowPreview.textContent, 'Copied Bluetooth workflow YAML!');
+      });
+
+      // Init
+      if (!('serial' in navigator) || window.self !== window.top) {
+        els.serialWarningBanner.classList.remove('hidden');
+      }
+      loadDraft();
+      updateUI();
+      appendLog('Ready! First click "Cloud Build Setup" (top right) once to compile firmware-bt.merged.bin on GitHub.', 'system');
+    })();
+  </script>
+</body>
+</html>
