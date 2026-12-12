@@ -503,6 +503,9 @@
           } else if (line.includes('BT_DISCONNECTED')) {
             setBtBadge('scanning', 'BT Disconnected');
           }
+          if (line.includes('stutter-free Bluetooth playback') || line.includes('Could not write result to out')) {
+            appendLog('OLD FIRMWARE DETECTED: Click "Cloud Build Setup" (top right) -> replace .github/workflows/build-bt-firmware.yml on GitHub -> wait for green tick -> flash again!', 'error');
+          }
         }
 
         const row = document.createElement('div');
@@ -708,6 +711,17 @@
           const fwBytes = new Uint8Array(await res.arrayBuffer());
           appendLog(`Downloaded firmware-bt.merged.bin (${formatBytes(fwBytes.length)})`, 'system');
 
+          // Safety check: stop before flashing if GitHub still has the old V1 crashing binary
+          const asciiScan = new TextDecoder('latin1').decode(fwBytes);
+          if (!asciiScan.includes('BT_FW_V2_RINGBUF')) {
+            appendLog('STOPPED: GitHub still has the OLD crashing firmware-bt.merged.bin!', 'error');
+            appendLog('1. Click "1. Copy Bluetooth YAML" -> 2. Click "2. Edit Workflow on GitHub" -> paste & commit -> wait ~3 min for green tick -> flash again.', 'error');
+            showToast('GitHub still has the old crashing firmware! Update build-bt-firmware.yml first.', 'error');
+            els.workflowPreview.textContent = getBluetoothWorkflowYaml();
+            els.workflowModal.classList.remove('hidden');
+            return;
+          }
+
           // 3. Load esptool-js & release Serial Monitor cleanly
           const { ESPLoader, Transport } = await loadEsptool();
           if (portMode === 'monitoring') {
@@ -891,7 +905,6 @@ jobs:
           #include <HTTPClient.h>
           #include <LittleFS.h>
           #include <Preferences.h>
-          #include <esp_bt.h>
           #include <vector>
           #include <math.h>
           #include "AudioTools.h"
@@ -1310,9 +1323,6 @@ jobs:
           }
 
           void startBluetoothSource() {
-            // Release unused BLE controller RAM (~15-20 KB) before initializing Classic Bluetooth A2DP
-            esp_bt_controller_mem_release(ESP_BT_MODE_BLE);
-
             size_t bufSize = useFlashMode ? (16 * 1024) : (12 * 1024);
             if (!ringOut.allocate(bufSize)) {
               Serial.println("ERROR: Could not allocate PCM ring buffer!");
@@ -1322,6 +1332,7 @@ jobs:
               cfgBtName.length() ? cfgBtName.c_str() : "Auto-First",
               (unsigned)ESP.getFreeHeap());
 
+            a2dp.set_reset_ble(true);
             a2dp.set_auto_reconnect(false);
             a2dp.set_ssid_callback(btDeviceFilter);
             a2dp.set_data_callback(get_a2dp_data);
@@ -1333,7 +1344,7 @@ jobs:
           void setup() {
             Serial.begin(115200);
             delay(250);
-            Serial.println("\\n=== ESP32 Bluetooth Music Player Booting ===");
+            Serial.println("\\n=== ESP32 Bluetooth Music Player V2 (BT_FW_V2_RINGBUF) ===");
             Serial.println("READY_FOR_CONFIG");
             AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
             loadConfig();
