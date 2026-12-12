@@ -136,6 +136,19 @@
         </div>
 
         <div>
+          <label for="btSpeakerName" class="block text-xs font-medium text-sky-300 mb-1">
+            Bluetooth Speaker Name <span class="text-zinc-500 font-normal">(or leave blank)</span>
+          </label>
+          <input
+            id="btSpeakerName"
+            type="text"
+            autocomplete="off"
+            placeholder="e.g. CMF Buds Pro 2 (or blank = auto)"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-sky-500/40 focus:border-sky-400 focus:outline-none text-sm text-white placeholder-zinc-500"
+          />
+        </div>
+      </div>
+
       <!-- Row 2: Playlist URL, Saved MAC & Volume -->
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5 items-end">
         <div class="sm:col-span-2">
@@ -1178,7 +1191,6 @@ jobs:
               prefs.begin("esp32bt", false);
               prefs.putString("mac", "");
               prefs.end();
-              if (isBtActive) a2dp.reset_last_connection();
               Serial.println("Cleared saved Bluetooth MAC! Put your new speaker in pairing mode...");
               delay(250);
               ESP.restart();
@@ -1447,7 +1459,7 @@ jobs:
             } else {
               Serial.printf("[BT] Starting Bluetooth scan (target: %s)...\\n",
                 cfgBtName.length() ? cfgBtName.c_str() : "Auto-First");
-              a2dp.set_auto_reconnect(true, 3);
+              a2dp.set_auto_reconnect(false);
             }
 
             a2dp.start();
@@ -1621,7 +1633,9 @@ jobs:
         }
       }
 
-      [els.wifiSsid, els.btSpeakerName, els.btSpeakerMac, els.playlistUrl].forEach((el) => el.addEventListener('input', saveDraft));
+      [els.wifiSsid, els.btSpeakerName, els.btSpeakerMac, els.playlistUrl]
+        .filter(Boolean)
+        .forEach((el) => el.addEventListener('input', saveDraft));
       els.btVolume.addEventListener('input', () => {
         els.btVolumeLabel.textContent = els.btVolume.value + '%';
         saveDraft();
