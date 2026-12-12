@@ -891,7 +891,6 @@ jobs:
           #include <HTTPClient.h>
           #include <LittleFS.h>
           #include <Preferences.h>
-          #include <esp_wifi.h>
           #include <esp_bt.h>
           #include <vector>
           #include <math.h>
@@ -939,8 +938,11 @@ jobs:
               capacity = buf ? size : 0;
               head = tail = 0;
               pullCount = 0;
-              AudioOutput::begin();
               return buf != nullptr;
+            }
+
+            size_t write(uint8_t ch) override {
+              return write(&ch, 1);
             }
 
             void clear() {
@@ -1180,37 +1182,6 @@ jobs:
             }
             f.seek(0);
           }
-          }
-
-          void pollSerial() {
-            while (Serial.available()) {
-              char c = (char)Serial.read();
-              if (c == '\\n') { handleSerialCommand(serialRxLine); serialRxLine = ""; }
-              else if (c != '\\r') serialRxLine += c;
-            }
-          }
-
-          // Bluetooth Classic A2DP audio callback (44.1 kHz, 16-bit, Stereo PCM)
-          int32_t get_a2dp_data(uint8_t *data, int32_t len) {
-            if (btTestTone) {
-              static float phase = 0.0f;
-              int16_t *samples = (int16_t *)data;
-              int frames = len / 4;
-              for (int i = 0; i < frames; i++) {
-                int16_t v = (int16_t)(sinf(phase) * 9000.0f);
-                samples[i * 2]     = v;
-                samples[i * 2 + 1] = v;
-                phase += 2.0f * 3.14159265f * 440.0f / 44100.0f;
-                if (phase >= 2.0f * 3.14159265f) phase -= 2.0f * 3.14159265f;
-              }
-              return len;
-            }
-            size_t got = pcmBuffer.readArray(data, len);
-            if (got < (size_t)len) {
-              memset(data + got, 0, len - got);
-            }
-            return len;
-          }
 
           // Logs every nearby Bluetooth Classic speaker and connects on case-insensitive partial match
           bool btDeviceFilter(const char *ssid, esp_bd_addr_t address, int rssi) {
@@ -1406,11 +1377,9 @@ jobs:
               // HTTPS GitHub MP3 -> Download to flash first, then shut Wi-Fi completely off for clean BT audio
               if (downloadTrackToFlash(activeUrl)) {
                 useFlashMode = true;
-                Serial.println("Shutting Wi-Fi OFF & freeing Wi-Fi RAM for Bluetooth playback...");
+                Serial.println("Shutting Wi-Fi OFF for clean Bluetooth playback...");
                 WiFi.disconnect(true);
                 WiFi.mode(WIFI_OFF);
-                esp_wifi_stop();
-                esp_wifi_deinit();
                 delay(200);
               } else {
                 Serial.println("Download failed — falling back to live Swiss Jazz HTTP stream.");
