@@ -223,7 +223,7 @@ jobs:
             activeTitle    = prefs.getString("title", "Saved Track");
             cfgVolPct      = constrain(prefs.getInt("vol", 70), 10, 100);
             currentIndex   = prefs.getInt("idx",   0);
-            totalTracks    = max(1, prefs.getInt("count", 1));
+            totalTracks    = max(1, (int)prefs.getInt("count", 1));
             playReady      = prefs.getBool("ready", false);
             prefs.end();
           }
