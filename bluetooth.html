@@ -85,10 +85,10 @@
     <!-- HOW WIRELESS MODE WORKS NOTE -->
     <section class="rounded-2xl bg-sky-500/10 border border-sky-500/25 p-4 text-xs text-sky-100/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="space-y-1">
-        <p class="font-semibold text-sky-300">Smart Dual-Mode Bluetooth Firmware (Original ESP32 WROOM / WROVER)</p>
+        <p class="font-semibold text-sky-300">V3 Clean-Boot Bluetooth Firmware + Automatic MAC Reconnect</p>
         <p class="text-zinc-300 leading-relaxed">
-          &bull; <strong>GitHub HTTPS MP3s:</strong> Downloads each track to internal flash first, shuts Wi-Fi off completely, then streams crystal-clear over Bluetooth.<br />
-          &bull; <strong>HTTP Radio Streams:</strong> Streams live over Wi-Fi + Bluetooth coexistence directly to your speaker.
+          &bull; <strong>Stage 1 (Wi-Fi Download):</strong> Downloads your song to flash, then reboots cleanly so Wi-Fi uses <strong>0 bytes of RAM</strong> during playback.<br />
+          &bull; <strong>Stage 2 (Bluetooth Auto-Connect):</strong> Saves your speaker's MAC address on first pair so it reconnects automatically without pairing mode!
         </p>
       </div>
       <span class="px-3 py-1.5 rounded-xl bg-zinc-950/80 border border-sky-500/30 text-[11px] font-mono text-sky-300 shrink-0 self-start sm:self-center">
@@ -136,21 +136,8 @@
         </div>
 
         <div>
-          <label for="btSpeakerName" class="block text-xs font-medium text-sky-300 mb-1">
-            Bluetooth Speaker Name <span class="text-zinc-500 font-normal">(or leave blank)</span>
-          </label>
-          <input
-            id="btSpeakerName"
-            type="text"
-            autocomplete="off"
-            placeholder="e.g. JBL, boAt Stone (partial ok)"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-sky-500/40 focus:border-sky-400 focus:outline-none text-sm text-white placeholder-zinc-500"
-          />
-        </div>
-      </div>
-
-      <!-- Row 2: Playlist URL & Volume -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
+      <!-- Row 2: Playlist URL, Saved MAC & Volume -->
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5 items-end">
         <div class="sm:col-span-2">
           <label for="playlistUrl" class="block text-xs font-medium text-zinc-300 mb-1">Online playlist.txt URL</label>
           <input
@@ -159,6 +146,19 @@
             autocomplete="off"
             value="https://raw.githubusercontent.com/261108/esp32music/main/playlist.txt"
             class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 focus:border-sky-500 focus:outline-none text-xs font-mono text-white"
+          />
+        </div>
+
+        <div>
+          <label for="btSpeakerMac" class="block text-xs font-medium text-emerald-300 mb-1">
+            Saved BT MAC <span class="text-zinc-500 font-normal">(auto)</span>
+          </label>
+          <input
+            id="btSpeakerMac"
+            type="text"
+            autocomplete="off"
+            placeholder="Auto-saved on 1st pair"
+            class="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-emerald-500/35 focus:border-emerald-400 focus:outline-none text-xs font-mono text-white placeholder-zinc-500"
           />
         </div>
 
@@ -276,7 +276,9 @@
         <span class="text-[11px] text-zinc-500 font-medium shrink-0">USB Controls:</span>
         <button type="button" data-cmd="PREV" class="quick-cmd px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-zinc-200 transition shrink-0">PREV</button>
         <button type="button" data-cmd="NEXT" class="quick-cmd px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-zinc-200 transition shrink-0">NEXT</button>
+        <button type="button" data-cmd="RELOAD" class="quick-cmd px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-mono text-emerald-300 transition shrink-0">RELOAD PLAYLIST</button>
         <button type="button" data-cmd="TONE" class="quick-cmd px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs font-mono text-sky-300 transition shrink-0">TEST BEEP</button>
+        <button type="button" data-cmd="FORGET_BT" class="quick-cmd px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-xs font-mono text-red-300 transition shrink-0">FORGET MAC</button>
         <button type="button" data-cmd="STATUS" class="quick-cmd px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-zinc-200 transition shrink-0">STATUS</button>
       </div>
     </section>
@@ -371,6 +373,7 @@
         wifiPass: document.getElementById('wifiPass'),
         togglePassBtn: document.getElementById('togglePassBtn'),
         btSpeakerName: document.getElementById('btSpeakerName'),
+        btSpeakerMac: document.getElementById('btSpeakerMac'),
         playlistUrl: document.getElementById('playlistUrl'),
         btVolume: document.getElementById('btVolume'),
         btVolumeLabel: document.getElementById('btVolumeLabel'),
@@ -496,15 +499,20 @@
           if (scanMatch) {
             addDiscoveredDevice(scanMatch[1]);
           }
-          if (line.includes('Starting Bluetooth scan')) {
-            setBtBadge('scanning', 'Scanning BT Speakers...');
+          const macMatch = line.match(/\[BT\]\s+Saved MAC:\s+([0-9A-Fa-f:]{17})/);
+          if (macMatch) {
+            els.btSpeakerMac.value = macMatch[1].toUpperCase();
+            saveDraft();
+          }
+          if (line.includes('Starting Bluetooth') || line.includes('Auto-connecting to saved MAC')) {
+            setBtBadge('scanning', 'Connecting BT Speaker...');
           } else if (line.includes('BT_CONNECTED')) {
             setBtBadge('connected', 'Bluetooth Connected');
           } else if (line.includes('BT_DISCONNECTED')) {
             setBtBadge('scanning', 'BT Disconnected');
           }
-          if (line.includes('stutter-free Bluetooth playback') || line.includes('Could not write result to out')) {
-            appendLog('OLD FIRMWARE DETECTED: Click "Cloud Build Setup" (top right) -> replace .github/workflows/build-bt-firmware.yml on GitHub -> wait for green tick -> flash again!', 'error');
+          if (line.includes('BT_FW_V2_RINGBUF') || line.includes('fixed_queue_new') || line.includes('Could not write result to out')) {
+            appendLog('OLD FIRMWARE DETECTED: Click "Cloud Build Setup" -> update build-bt-firmware.yml on GitHub -> wait for green tick -> flash V3!', 'error');
           }
         }
 
@@ -634,6 +642,7 @@
         const ssid = els.wifiSsid.value.trim();
         const pass = els.wifiPass.value;
         const btName = els.btSpeakerName.value.trim();
+        const btMac = els.btSpeakerMac.value.trim().toUpperCase();
         const url = els.playlistUrl.value.trim() || DEFAULT_PLAYLIST_URL;
         const vol = parseInt(els.btVolume.value, 10) || 70;
 
@@ -647,7 +656,7 @@
           await delay(300);
         }
 
-        appendLog('Sending Wi-Fi, Bluetooth Speaker & Playlist settings over USB...', 'system');
+        appendLog('Sending Wi-Fi, Bluetooth Speaker, MAC & Playlist settings over USB...', 'system');
         await sendLine('SET_SSID ' + ssid, true);
         await delay(90);
         await sendLine('SET_PASS ' + pass, false);
@@ -655,12 +664,14 @@
         await delay(90);
         await sendLine('SET_BT ' + btName, true);
         await delay(90);
+        await sendLine('SET_MAC ' + btMac, true);
+        await delay(90);
         await sendLine('SET_URL ' + url, true);
         await delay(90);
         await sendLine('SET_VOL ' + vol, true);
         await delay(90);
         await sendLine('SAVE_REBOOT', true);
-        showToast('Settings saved! Put your Bluetooth speaker in pairing mode.', 'success');
+        showToast(btMac ? 'Settings saved! ESP32 will auto-connect to your saved MAC.' : 'Settings saved! Put your speaker in pairing mode once.', 'success');
       }
 
       // ==================== ONE-CLICK ERASE & FLASH (esptool-js 0.7.1) ====================
@@ -711,12 +722,12 @@
           const fwBytes = new Uint8Array(await res.arrayBuffer());
           appendLog(`Downloaded firmware-bt.merged.bin (${formatBytes(fwBytes.length)})`, 'system');
 
-          // Safety check: stop before flashing if GitHub still has the old V1 crashing binary
+          // Safety check: stop before flashing if GitHub still has the old V1/V2 binary
           const asciiScan = new TextDecoder('latin1').decode(fwBytes);
-          if (!asciiScan.includes('BT_FW_V2_RINGBUF')) {
-            appendLog('STOPPED: GitHub still has the OLD crashing firmware-bt.merged.bin!', 'error');
+          if (!asciiScan.includes('BT_FW_V3_CLEANBOOT')) {
+            appendLog('STOPPED: GitHub still has an older firmware-bt.merged.bin (not V3 Clean-Boot)!', 'error');
             appendLog('1. Click "1. Copy Bluetooth YAML" -> 2. Click "2. Edit Workflow on GitHub" -> paste & commit -> wait ~3 min for green tick -> flash again.', 'error');
-            showToast('GitHub still has the old crashing firmware! Update build-bt-firmware.yml first.', 'error');
+            showToast('Update build-bt-firmware.yml on GitHub first so V3 compiles!', 'error');
             els.workflowPreview.textContent = getBluetoothWorkflowYaml();
             els.workflowModal.classList.remove('hidden');
             return;
@@ -896,7 +907,7 @@ jobs:
           arduino-cli lib install --git-url https://github.com/pschatzmann/arduino-libhelix.git
           arduino-cli lib install --git-url https://github.com/pschatzmann/ESP32-A2DP.git
 
-      - name: Write ESP32 Bluetooth A2DP Music Sketch
+      - name: Write ESP32 Bluetooth A2DP V3 Clean-Boot Sketch
         run: |
           mkdir -p esp32_bt_music
           cat << 'EOF' > esp32_bt_music/esp32_bt_music.ino
@@ -909,31 +920,30 @@ jobs:
           #include <math.h>
           #include "AudioTools.h"
           #include "AudioTools/AudioCodecs/CodecMP3Helix.h"
-          #include "AudioTools/Communication/AudioHttp.h"
           #include "BluetoothA2DPSource.h"
 
           const char *DEFAULT_PLAYLIST = "${url}";
 
           Preferences prefs;
-          String cfgSsid, cfgPass, cfgBtName, cfgPlaylistUrl;
+          String cfgSsid, cfgPass, cfgBtName, cfgBtMac, cfgPlaylistUrl;
+          String activeTitle = "None";
           int cfgVolPct = 70;
           int currentIndex = 0;
+          int totalTracks = 1;
+          bool playReady = false;
 
           struct Track { String title; String url; };
-          std::vector<Track> playlist;
 
-          String activeTitle = "None";
-          String activeUrl = "";
-          bool useFlashMode = false;
           bool isBtActive = false;
           bool wasBtConnected = false;
           bool audioStarted = false;
           volatile bool btTestTone = false;
-          unsigned long lastDataMs = 0;
+          volatile bool pendingSaveMac = false;
+          char pendingMacStr[18] = {0};
           unsigned long lastStatsMs = 0;
           String serialRxLine = "";
 
-          // Lightweight, non-blocking spinlock ring buffer (replaces BufferRTOS/QueueStream to prevent stalls & WDT resets)
+          // Lightweight non-blocking spinlock ring buffer for smooth Bluetooth A2DP audio
           class PcmRingOutput : public AudioOutput {
           public:
             uint8_t *buf = nullptr;
@@ -1006,7 +1016,6 @@ jobs:
                 portEXIT_CRITICAL(&mux);
 
                 if (written < len) {
-                  // Yield cleanly so FreeRTOS & Bluetooth tasks never stall or trip watchdog
                   if (millis() - startMs > 1200) break;
                   delay(4);
                 }
@@ -1017,7 +1026,6 @@ jobs:
             size_t write(const uint8_t *data, size_t len) override {
               if (!buf || len == 0) return len;
               if (channels == 1) {
-                // Mono -> Stereo upmix for Bluetooth A2DP (44.1 kHz, 16-bit Stereo)
                 const int16_t *in = (const int16_t *)data;
                 size_t samples = len / 2;
                 int16_t stereo[128];
@@ -1038,7 +1046,6 @@ jobs:
               return len;
             }
 
-            // Ultra-fast non-blocking read called by Bluetooth A2DP callback (~5 us)
             size_t readForA2dp(uint8_t *dst, size_t len) {
               pullCount++;
               if (!buf || capacity <= 1 || len == 0) {
@@ -1069,38 +1076,55 @@ jobs:
           PcmRingOutput ringOut;
           MP3DecoderHelix mp3;
           EncodedAudioStream dec(&ringOut, &mp3);
-
-          WiFiClient httpClient;
-          URLStream urlStream;
           File trackFile;
           BluetoothA2DPSource a2dp;
 
+          bool parseMac(const String &macStr, esp_bd_addr_t out) {
+            unsigned int b[6];
+            if (sscanf(macStr.c_str(), "%x:%x:%x:%x:%x:%x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) == 6) {
+              for (int i = 0; i < 6; i++) out[i] = (uint8_t)b[i];
+              return true;
+            }
+            return false;
+          }
+
           void loadConfig() {
             prefs.begin("esp32bt", true);
-            cfgSsid        = prefs.getString("ssid", "");
-            cfgPass        = prefs.getString("pass", "");
-            cfgBtName      = prefs.getString("bt",   "");
-            cfgPlaylistUrl = prefs.getString("url",  DEFAULT_PLAYLIST);
+            cfgSsid        = prefs.getString("ssid",  "");
+            cfgPass        = prefs.getString("pass",  "");
+            cfgBtName      = prefs.getString("bt",    "");
+            cfgBtMac       = prefs.getString("mac",   "");
+            cfgPlaylistUrl = prefs.getString("url",   DEFAULT_PLAYLIST);
+            activeTitle    = prefs.getString("title", "Saved Track");
             cfgVolPct      = constrain(prefs.getInt("vol", 70), 10, 100);
-            currentIndex   = prefs.getInt("idx", 0);
+            currentIndex   = prefs.getInt("idx",   0);
+            totalTracks    = max(1, prefs.getInt("count", 1));
+            playReady      = prefs.getBool("ready", false);
             prefs.end();
           }
 
-          void saveConfig() {
+          void saveConfig(bool resetPlayReady) {
             prefs.begin("esp32bt", false);
-            prefs.putString("ssid", cfgSsid);
-            prefs.putString("pass", cfgPass);
-            prefs.putString("bt",   cfgBtName);
-            prefs.putString("url",  cfgPlaylistUrl);
-            prefs.putInt("vol",     cfgVolPct);
-            prefs.putInt("idx",     currentIndex);
+            prefs.putString("ssid",  cfgSsid);
+            prefs.putString("pass",  cfgPass);
+            prefs.putString("bt",    cfgBtName);
+            prefs.putString("mac",   cfgBtMac);
+            prefs.putString("url",   cfgPlaylistUrl);
+            prefs.putString("title", activeTitle);
+            prefs.putInt("vol",      cfgVolPct);
+            prefs.putInt("idx",      currentIndex);
+            prefs.putInt("count",    totalTracks);
+            if (resetPlayReady) prefs.putBool("ready", false);
             prefs.end();
             Serial.println("CONFIG_SAVED");
           }
 
-          void saveTrackIndex(int idx) {
+          void setDownloadState(bool ready, int idx, int count, const String &title) {
             prefs.begin("esp32bt", false);
-            prefs.putInt("idx", idx);
+            prefs.putBool("ready",   ready);
+            prefs.putInt("idx",      idx);
+            prefs.putInt("count",    max(1, count));
+            prefs.putString("title", title);
             prefs.end();
           }
 
@@ -1110,9 +1134,17 @@ jobs:
             if (cmd.startsWith("SET_SSID "))      { cfgSsid = cmd.substring(9); Serial.println("OK SSID"); }
             else if (cmd.startsWith("SET_PASS ")) { cfgPass = cmd.substring(9); Serial.println("OK PASS"); }
             else if (cmd.startsWith("SET_BT"))    {
-              cfgBtName = (cmd.length() > 7) ? cmd.substring(7) : "";
-              cfgBtName.trim();
+              String newBt = (cmd.length() > 7) ? cmd.substring(7) : "";
+              newBt.trim();
+              if (newBt != cfgBtName) cfgBtMac = "";
+              cfgBtName = newBt;
               Serial.printf("OK BT (%s)\\n", cfgBtName.length() ? cfgBtName.c_str() : "Auto-First");
+            }
+            else if (cmd.startsWith("SET_MAC"))   {
+              cfgBtMac = (cmd.length() > 8) ? cmd.substring(8) : "";
+              cfgBtMac.trim();
+              cfgBtMac.toUpperCase();
+              Serial.printf("OK MAC (%s)\\n", cfgBtMac.length() ? cfgBtMac.c_str() : "Cleared");
             }
             else if (cmd.startsWith("SET_URL "))  { cfgPlaylistUrl = cmd.substring(8); Serial.println("OK URL"); }
             else if (cmd.startsWith("SET_VOL "))  {
@@ -1120,19 +1152,35 @@ jobs:
               if (isBtActive) a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
               Serial.printf("OK VOL (%d%%)\\n", cfgVolPct);
             }
-            else if (cmd == "SAVE_REBOOT")        { saveConfig(); delay(250); ESP.restart(); }
+            else if (cmd == "SAVE_REBOOT")        { saveConfig(true); delay(250); ESP.restart(); }
+            else if (cmd == "RELOAD")             {
+              Serial.println("Reloading playlist from GitHub...");
+              setDownloadState(false, 0, totalTracks, activeTitle);
+              delay(200);
+              ESP.restart();
+            }
             else if (cmd == "NEXT")               {
-              int n = playlist.empty() ? 0 : (currentIndex + 1) % (int)playlist.size();
-              saveTrackIndex(n);
-              Serial.printf("Switching to track %d...\\n", n + 1);
+              int n = (currentIndex + 1) % max(1, totalTracks);
+              Serial.printf("Fetching next track (%d/%d)...\\n", n + 1, max(1, totalTracks));
+              setDownloadState(false, n, totalTracks, activeTitle);
               delay(200);
               ESP.restart();
             }
             else if (cmd == "PREV")               {
-              int p = playlist.empty() ? 0 : (currentIndex - 1 + (int)playlist.size()) % (int)playlist.size();
-              saveTrackIndex(p);
-              Serial.printf("Switching to track %d...\\n", p + 1);
+              int p = (currentIndex - 1 + max(1, totalTracks)) % max(1, totalTracks);
+              Serial.printf("Fetching previous track (%d/%d)...\\n", p + 1, max(1, totalTracks));
+              setDownloadState(false, p, totalTracks, activeTitle);
               delay(200);
+              ESP.restart();
+            }
+            else if (cmd == "FORGET_BT")          {
+              cfgBtMac = "";
+              prefs.begin("esp32bt", false);
+              prefs.putString("mac", "");
+              prefs.end();
+              if (isBtActive) a2dp.reset_last_connection();
+              Serial.println("Cleared saved Bluetooth MAC! Put your new speaker in pairing mode...");
+              delay(250);
               ESP.restart();
             }
             else if (cmd == "TONE")               {
@@ -1140,13 +1188,16 @@ jobs:
               Serial.println(btTestTone ? "Test Beep ON (440 Hz)" : "Test Beep OFF");
             }
             else if (cmd == "STATUS")             {
-              Serial.printf("BT Target: %s | BT Connected: %s | Pulls: %lu | Buf: %u/%u | Track: %s | Free Heap: %u\\n",
+              Serial.printf("Target: %s | MAC: %s | BT: %s | Pulls: %lu | Buf: %u/%u | Track: %s (%d/%d) | Free Heap: %u\\n",
                 cfgBtName.length() ? cfgBtName.c_str() : "Auto",
-                (isBtActive && a2dp.is_connected()) ? "YES" : "NO",
+                cfgBtMac.length() ? cfgBtMac.c_str() : "Not saved yet",
+                (isBtActive && a2dp.is_connected()) ? "CONNECTED" : "SCANNING",
                 (unsigned long)ringOut.pullCount,
                 (unsigned)ringOut.availableBytes(),
                 (unsigned)ringOut.capacity,
                 activeTitle.c_str(),
+                currentIndex + 1,
+                totalTracks,
                 (unsigned)ESP.getFreeHeap());
             }
           }
@@ -1159,7 +1210,6 @@ jobs:
             }
           }
 
-          // Bluetooth Classic A2DP audio callback (44.1 kHz, 16-bit, Stereo PCM)
           int32_t get_a2dp_data(uint8_t *data, int32_t len) {
             if (btTestTone) {
               static float phase = 0.0f;
@@ -1177,7 +1227,6 @@ jobs:
             return (int32_t)ringOut.readForA2dp(data, (size_t)len);
           }
 
-          // Skip ID3v2 header/cover art so MP3 playback starts immediately
           void skipId3Tag(File &f) {
             if (f.size() <= 10) return;
             uint8_t hdr[10];
@@ -1196,35 +1245,45 @@ jobs:
             f.seek(0);
           }
 
-          // Logs every nearby Bluetooth Classic speaker and connects on case-insensitive partial match
+          // Captures matched speaker MAC address (saved safely to NVS in loop())
           bool btDeviceFilter(const char *ssid, esp_bd_addr_t address, int rssi) {
             if (!ssid || strlen(ssid) == 0) return false;
-            Serial.printf("[BT SCAN] Found: \\"%s\\" (RSSI: %d)\\n", ssid, rssi);
+            char macBuf[18];
+            snprintf(macBuf, sizeof(macBuf), "%02X:%02X:%02X:%02X:%02X:%02X",
+              address[0], address[1], address[2], address[3], address[4], address[5]);
+            Serial.printf("[BT SCAN] Found: \\"%s\\" [%s] (RSSI: %d)\\n", ssid, macBuf, rssi);
+
+            bool matched = false;
             if (cfgBtName.length() == 0) {
-              Serial.printf("[BT] Auto-connecting to: \\"%s\\"\\n", ssid);
-              return true;
+              matched = true;
+            } else {
+              String found = String(ssid);
+              String target = cfgBtName;
+              found.toLowerCase();
+              target.toLowerCase();
+              if (found.indexOf(target) >= 0) matched = true;
             }
-            String found = String(ssid);
-            String target = cfgBtName;
-            found.toLowerCase();
-            target.toLowerCase();
-            if (found.indexOf(target) >= 0) {
-              Serial.printf("[BT] Matched target speaker: \\"%s\\"\\n", ssid);
+
+            if (matched) {
+              Serial.printf("[BT] Matched target speaker: \\"%s\\" [%s]\\n", ssid, macBuf);
+              memcpy(pendingMacStr, macBuf, 18);
+              pendingSaveMac = true;
               return true;
             }
             return false;
           }
 
-          bool fetchPlaylistBeforeBt() {
-            playlist.clear();
+          bool fetchPlaylist(std::vector<Track> &list) {
+            list.clear();
             if (!cfgPlaylistUrl.startsWith("http")) return false;
+            WiFiClient plain;
             WiFiClientSecure tls;
             tls.setInsecure();
             HTTPClient http;
             http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
             bool ok = cfgPlaylistUrl.startsWith("https://")
               ? http.begin(tls, cfgPlaylistUrl)
-              : http.begin(httpClient, cfgPlaylistUrl);
+              : http.begin(plain, cfgPlaylistUrl);
             if (!ok) return false;
 
             int code = http.GET();
@@ -1255,26 +1314,27 @@ jobs:
                 int slash = line.lastIndexOf('/');
                 t.title = (slash >= 0) ? line.substring(slash + 1) : line;
               }
-              if (t.url.startsWith("http://") || t.url.startsWith("https://")) playlist.push_back(t);
+              if (t.url.startsWith("http://") || t.url.startsWith("https://")) list.push_back(t);
             }
-            Serial.printf("Loaded %d tracks from playlist.\\n", (int)playlist.size());
-            return !playlist.empty();
+            Serial.printf("Loaded %d tracks from playlist.\\n", (int)list.size());
+            return !list.empty();
           }
 
-          // Downloads HTTPS MP3 to LittleFS flash before turning Wi-Fi off & Bluetooth on
           bool downloadTrackToFlash(const String &url) {
             if (!LittleFS.begin(true)) {
               Serial.println("LittleFS mount failed!");
               return false;
             }
             size_t maxBytes = (LittleFS.totalBytes() > 120000) ? (LittleFS.totalBytes() - 70000) : 750000;
-            Serial.printf("Downloading HTTPS MP3 to flash (max %u KB)...\\n", (unsigned)(maxBytes / 1024));
+            Serial.printf("Downloading MP3 to flash (max %u KB)...\\n", (unsigned)(maxBytes / 1024));
 
+            WiFiClient plain;
             WiFiClientSecure tls;
             tls.setInsecure();
             HTTPClient http;
             http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-            if (!http.begin(tls, url)) return false;
+            bool ok = url.startsWith("https://") ? http.begin(tls, url) : http.begin(plain, url);
+            if (!ok) return false;
 
             int code = http.GET();
             if (code != HTTP_CODE_OK) {
@@ -1322,38 +1382,9 @@ jobs:
             return written > 4096;
           }
 
-          void startBluetoothSource() {
-            size_t bufSize = useFlashMode ? (16 * 1024) : (12 * 1024);
-            if (!ringOut.allocate(bufSize)) {
-              Serial.println("ERROR: Could not allocate PCM ring buffer!");
-            }
-
-            Serial.printf("Starting Bluetooth scan (target: %s, free heap: %u)...\\n",
-              cfgBtName.length() ? cfgBtName.c_str() : "Auto-First",
-              (unsigned)ESP.getFreeHeap());
-
-            a2dp.set_reset_ble(true);
-            a2dp.set_auto_reconnect(false);
-            a2dp.set_ssid_callback(btDeviceFilter);
-            a2dp.set_data_callback(get_a2dp_data);
-            a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
-            a2dp.start();
-            isBtActive = true;
-          }
-
-          void setup() {
-            Serial.begin(115200);
-            delay(250);
-            Serial.println("\\n=== ESP32 Bluetooth Music Player V2 (BT_FW_V2_RINGBUF) ===");
-            Serial.println("READY_FOR_CONFIG");
-            AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
-            loadConfig();
-
-            if (cfgSsid.length() == 0) {
-              Serial.println("Waiting for Wi-Fi & Speaker Name... Fill above and click 'Push Settings Only'.");
-              return;
-            }
-
+          // STAGE 1: Wi-Fi Download Boot (Zero Bluetooth RAM used)
+          void runWifiDownloadStage() {
+            Serial.printf("[STAGE 1] Wi-Fi Download Mode (free heap: %u)\\n", (unsigned)ESP.getFreeHeap());
             WiFi.mode(WIFI_STA);
             WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
             Serial.printf("Connecting to Wi-Fi: %s", cfgSsid.c_str());
@@ -1372,44 +1403,102 @@ jobs:
             Serial.print("Wi-Fi Connected! IP: ");
             Serial.println(WiFi.localIP());
 
-            if (!fetchPlaylistBeforeBt()) {
+            std::vector<Track> list;
+            if (!fetchPlaylist(list)) {
               Track fb;
               fb.title = "Swiss Jazz Radio";
               fb.url = "http://stream.srg-ssr.ch/m/rsj/mp3_128";
-              playlist.push_back(fb);
+              list.push_back(fb);
             }
 
-            if (currentIndex < 0 || currentIndex >= (int)playlist.size()) currentIndex = 0;
-            activeTitle = playlist[currentIndex].title;
-            activeUrl   = playlist[currentIndex].url;
-            Serial.printf("Selected Track %d/%d: %s\\n", currentIndex + 1, (int)playlist.size(), activeTitle.c_str());
+            if (currentIndex < 0 || currentIndex >= (int)list.size()) currentIndex = 0;
+            String title = list[currentIndex].title;
+            String url   = list[currentIndex].url;
+            Serial.printf("Selected Track %d/%d: %s\\n", currentIndex + 1, (int)list.size(), title.c_str());
 
-            if (activeUrl.startsWith("https://")) {
-              // HTTPS GitHub MP3 -> Download to flash first, then shut Wi-Fi completely off for clean BT audio
-              if (downloadTrackToFlash(activeUrl)) {
-                useFlashMode = true;
-                Serial.println("Shutting Wi-Fi OFF for clean Bluetooth playback...");
-                WiFi.disconnect(true);
-                WiFi.mode(WIFI_OFF);
-                delay(200);
-              } else {
-                Serial.println("Download failed — falling back to live Swiss Jazz HTTP stream.");
-                activeTitle = "Swiss Jazz Radio";
-                activeUrl   = "http://stream.srg-ssr.ch/m/rsj/mp3_128";
-                useFlashMode = false;
-                WiFi.setSleep(true);
-              }
+            if (downloadTrackToFlash(url)) {
+              setDownloadState(true, currentIndex, (int)list.size(), title);
+              Serial.println("Track ready! Rebooting into Clean Bluetooth Mode (0 KB Wi-Fi RAM)...");
+              delay(300);
+              ESP.restart();
             } else {
-              // Plain HTTP stream -> Enable modem sleep required for Wi-Fi + BT radio coexistence
-              useFlashMode = false;
-              WiFi.setSleep(true);
+              Serial.println("Download failed! Check your playlist.txt URL or click 'RELOAD PLAYLIST'.");
+            }
+          }
+
+          // STAGE 2: Pure Bluetooth Playback Boot (Wi-Fi NEVER started -> ~120 KB free heap!)
+          void runCleanBluetoothStage() {
+            Serial.printf("[STAGE 2] Pure Bluetooth Mode — Wi-Fi NEVER started! (free heap: %u)\\n", (unsigned)ESP.getFreeHeap());
+
+            if (!ringOut.allocate(16 * 1024)) {
+              Serial.println("ERROR: Could not allocate PCM ring buffer!");
             }
 
-            startBluetoothSource();
+            a2dp.set_local_name("ESP32 Music");
+            a2dp.set_reset_ble(true);
+            a2dp.set_ssid_callback(btDeviceFilter);
+            a2dp.set_data_callback(get_a2dp_data);
+            a2dp.set_volume((uint8_t)((cfgVolPct * 127) / 100));
+
+            esp_bd_addr_t savedMac;
+            if (cfgBtMac.length() == 17 && parseMac(cfgBtMac, savedMac)) {
+              Serial.printf("[BT] Auto-connecting to saved MAC: %s (no pairing mode needed!)\\n", cfgBtMac.c_str());
+              a2dp.set_auto_reconnect(savedMac, 3);
+            } else {
+              Serial.printf("[BT] Starting Bluetooth scan (target: %s)...\\n",
+                cfgBtName.length() ? cfgBtName.c_str() : "Auto-First");
+              a2dp.set_auto_reconnect(true, 3);
+            }
+
+            a2dp.start();
+            isBtActive = true;
+            Serial.printf("[BT] Stack started cleanly (free heap: %u)\\n", (unsigned)ESP.getFreeHeap());
+          }
+
+          void setup() {
+            Serial.begin(115200);
+            delay(250);
+            Serial.println("\\n=== ESP32 Bluetooth Music Player V3 (BT_FW_V3_CLEANBOOT) ===");
+            Serial.println("READY_FOR_CONFIG");
+            AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
+            loadConfig();
+
+            if (cfgSsid.length() == 0) {
+              Serial.println("Waiting for Wi-Fi & Speaker Name... Fill above and click 'Push Settings Only'.");
+              return;
+            }
+
+            // If a downloaded track is already ready in flash, jump straight to Pure Bluetooth Mode!
+            if (playReady && LittleFS.begin(false) && LittleFS.exists("/track.mp3")) {
+              File check = LittleFS.open("/track.mp3", FILE_READ);
+              size_t sz = check ? check.size() : 0;
+              if (check) check.close();
+              if (sz > 4096) {
+                Serial.printf("Found cached track in flash (%u KB): %s\\n", (unsigned)(sz / 1024), activeTitle.c_str());
+                runCleanBluetoothStage();
+                return;
+              }
+            }
+
+            runWifiDownloadStage();
           }
 
           void loop() {
             pollSerial();
+
+            // Persist newly discovered speaker MAC safely outside BT callback
+            if (pendingSaveMac) {
+              pendingSaveMac = false;
+              String newMac = String(pendingMacStr);
+              if (newMac.length() == 17 && newMac != cfgBtMac) {
+                cfgBtMac = newMac;
+                prefs.begin("esp32bt", false);
+                prefs.putString("mac", cfgBtMac);
+                prefs.end();
+                Serial.printf("[BT] Saved MAC: %s (future connects are automatic!)\\n", cfgBtMac.c_str());
+              }
+            }
+
             if (!isBtActive) { delay(10); return; }
 
             bool connected = a2dp.is_connected();
@@ -1426,42 +1515,27 @@ jobs:
               return;
             }
 
-            // Start decoding once Bluetooth speaker is paired & connected
+            // Start MP3 decoder once speaker is connected
             if (!audioStarted) {
               ringOut.clear();
-              if (useFlashMode) {
-                trackFile = LittleFS.open("/track.mp3", FILE_READ);
-                if (!trackFile) {
-                  Serial.println("Failed to open /track.mp3 from flash.");
-                  delay(2000);
-                  return;
-                }
-                skipId3Tag(trackFile);
-                dec.begin();
-                audioStarted = true;
-                lastDataMs = millis();
-                lastStatsMs = millis();
-                Serial.printf("Playing: %s (Clean Flash -> Bluetooth, free heap: %u)\\n",
-                  activeTitle.c_str(), (unsigned)ESP.getFreeHeap());
-              } else {
-                Serial.printf("Playing: %s (Live HTTP -> Bluetooth, free heap: %u)\\n",
-                  activeTitle.c_str(), (unsigned)ESP.getFreeHeap());
-                urlStream.setClient(httpClient);
-                dec.begin();
-                if (urlStream.begin(activeUrl.c_str(), "audio/mp3")) {
-                  audioStarted = true;
-                  lastDataMs = millis();
-                  lastStatsMs = millis();
-                } else {
-                  Serial.println("Failed to open HTTP stream. Retrying in 3s...");
-                  dec.end();
-                  delay(3000);
-                }
+              trackFile = LittleFS.open("/track.mp3", FILE_READ);
+              if (!trackFile) {
+                Serial.println("Failed to open /track.mp3 — redownloading...");
+                setDownloadState(false, currentIndex, totalTracks, activeTitle);
+                delay(500);
+                ESP.restart();
+                return;
               }
+              skipId3Tag(trackFile);
+              dec.begin();
+              audioStarted = true;
+              lastStatsMs = millis();
+              Serial.printf("Playing: %s (Pure BT Mode, free heap: %u)\\n",
+                activeTitle.c_str(), (unsigned)ESP.getFreeHeap());
               return;
             }
 
-            // Periodic 5-second health report while playing
+            // Live playback telemetry every 5 seconds
             if (millis() - lastStatsMs > 5000) {
               lastStatsMs = millis();
               Serial.printf("[PLAY] %s | BT pulls: %lu | Buf: %u/%u | Heap: %u\\n",
@@ -1472,43 +1546,29 @@ jobs:
                 (unsigned)ESP.getFreeHeap());
             }
 
-            // Feed small 256-byte MP3 chunks only when ring buffer has room for a full decoded frame
+            // Feed small 256-byte MP3 chunks only when ring buffer has comfortable room
             if (ringOut.freeBytes() >= 6144) {
               uint8_t mp3Chunk[256];
-              if (useFlashMode) {
-                size_t n = trackFile.read(mp3Chunk, sizeof(mp3Chunk));
-                if (n > 0) {
-                  dec.write(mp3Chunk, n);
-                  lastDataMs = millis();
+              size_t n = trackFile.read(mp3Chunk, sizeof(mp3Chunk));
+              if (n > 0) {
+                dec.write(mp3Chunk, n);
+              } else if (ringOut.availableBytes() < 512) {
+                if (totalTracks <= 1) {
+                  // Seamless repeat on single-track playlist without disconnecting Bluetooth!
+                  Serial.println("Track finished — replaying seamlessly!");
+                  trackFile.seek(0);
+                  skipId3Tag(trackFile);
                 } else {
-                  // Wait briefly for buffered audio to finish playing before advancing
-                  if (ringOut.availableBytes() < 512) {
-                    Serial.println("Track finished! Advancing to next track...");
-                    trackFile.close();
-                    dec.end();
-                    int nextIdx = (currentIndex + 1) % (int)playlist.size();
-                    saveTrackIndex(nextIdx);
-                    delay(400);
-                    ESP.restart();
-                  } else {
-                    delay(10);
-                  }
+                  Serial.println("Track finished! Fetching next track...");
+                  trackFile.close();
+                  dec.end();
+                  int nextIdx = (currentIndex + 1) % totalTracks;
+                  setDownloadState(false, nextIdx, totalTracks, activeTitle);
+                  delay(300);
+                  ESP.restart();
                 }
               } else {
-                if (urlStream.available() > 0) {
-                  size_t n = urlStream.readBytes(mp3Chunk, sizeof(mp3Chunk));
-                  if (n > 0) {
-                    dec.write(mp3Chunk, n);
-                    lastDataMs = millis();
-                  }
-                } else if (millis() - lastDataMs > 8000) {
-                  Serial.println("Live stream stalled — reconnecting...");
-                  urlStream.end();
-                  dec.end();
-                  audioStarted = false;
-                } else {
-                  delay(5);
-                }
+                delay(10);
               }
             } else {
               delay(3);
@@ -1526,7 +1586,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add firmware-bt.merged.bin
-          git diff --staged --quiet || git commit -m "Build ESP32 Bluetooth firmware-bt.merged.bin"
+          git diff --staged --quiet || git commit -m "Build ESP32 Bluetooth V3 firmware-bt.merged.bin"
           git push
 `;
       }
@@ -1538,6 +1598,7 @@ jobs:
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
             ssid: els.wifiSsid.value,
             btName: els.btSpeakerName.value,
+            btMac: els.btSpeakerMac.value,
             url: els.playlistUrl.value,
             vol: els.btVolume.value,
           }));
@@ -1549,6 +1610,7 @@ jobs:
           const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
           if (d.ssid) els.wifiSsid.value = d.ssid;
           if (d.btName) els.btSpeakerName.value = d.btName;
+          if (d.btMac) els.btSpeakerMac.value = d.btMac;
           els.playlistUrl.value = d.url || DEFAULT_PLAYLIST_URL;
           if (d.vol) {
             els.btVolume.value = d.vol;
@@ -1559,7 +1621,7 @@ jobs:
         }
       }
 
-      [els.wifiSsid, els.btSpeakerName, els.playlistUrl].forEach((el) => el.addEventListener('input', saveDraft));
+      [els.wifiSsid, els.btSpeakerName, els.btSpeakerMac, els.playlistUrl].forEach((el) => el.addEventListener('input', saveDraft));
       els.btVolume.addEventListener('input', () => {
         els.btVolumeLabel.textContent = els.btVolume.value + '%';
         saveDraft();
